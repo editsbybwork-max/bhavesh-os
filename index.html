@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Bhavesh OS — Notes, To-Do, Money &amp; Focus</title>
   <meta name="description" content="A calm, Apple-inspired personal workspace for Notes, Voice To-Do List, Monthly Money & Kharcha, and Focus, Meditation & Deep Breath timers." />
+  <meta name="theme-color" content="#f5f5f7" id="meta-theme-color" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Bhavesh OS" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <style>
     /* =====================================================================
        APPLE STUDIO DESIGN TOKENS — LIGHT & SPACE BLACK (ZERO FLICKER)
@@ -843,6 +851,8 @@
       if (instant) root.classList.add('theme-switching');
       root.setAttribute('data-theme', state.prefs.theme);
       root.setAttribute('data-accent', state.prefs.accent);
+      const meta = document.getElementById('meta-theme-color');
+      if (meta) meta.setAttribute('content', state.prefs.theme === 'dark' ? '#08080a' : '#f5f5f7');
       if (instant) {
         void root.offsetHeight;
         requestAnimationFrame(() => root.classList.remove('theme-switching'));
@@ -1776,6 +1786,18 @@
             </div>
           </section>
 
+          ${!window.AndroidVoice ? `
+          <section class="card stack" style="margin-top:14px">
+            <h2 class="section-title">Install App</h2>
+            <p class="small muted" style="margin:0">Install Bhavesh OS on your phone or PC, or download the Android APK directly.</p>
+            <div class="row-gap">
+              ${deferredInstallPrompt
+                ? `<button class="btn btn-primary btn-sm" onclick="triggerInstallApp()">${ICONS.download}<span>Install App</span></button>`
+                : `<button class="btn btn-secondary btn-sm" onclick="showInstallHelp()">${ICONS.download}<span>Add to Home Screen</span></button>`}
+              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS.apk" download="BhaveshOS.apk">${ICONS.download}<span>Download Android APK</span></a>
+            </div>
+          </section>` : ''}
+
           <section class="card stack" style="margin-top:14px">
             <h2 class="section-title">Backup &amp; Restore</h2>
             <div class="row-gap">
@@ -1942,7 +1964,23 @@
       if (voiceListening) stopVoiceTask();
       else startVoiceTask();
     }
+    window.onNativeVoiceResult = function(text) {
+      voiceListening = false;
+      voiceInterim = '';
+      if (text && text.trim()) {
+        processVoiceCommand(text.trim());
+      } else {
+        render();
+      }
+    };
     function startVoiceTask() {
+      if (window.AndroidVoice && typeof window.AndroidVoice.startVoice === 'function') {
+        voiceListening = true;
+        voiceInterim = 'Listening via Android Voice…';
+        render();
+        window.AndroidVoice.startVoice();
+        return;
+      }
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) {
         toast('Voice commands need Chrome / Safari with Microphone access');
@@ -2305,6 +2343,42 @@
         default:         app.innerHTML = viewHome();
       }
       if (currentRoute === 'focus' && activeTicker === 'breath') updateBreathVisuals();
+    }
+
+    let deferredInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (currentRoute === 'settings') render();
+    });
+    function triggerInstallApp() {
+      if (!deferredInstallPrompt) { showInstallHelp(); return; }
+      deferredInstallPrompt.prompt();
+      deferredInstallPrompt.userChoice.finally(() => { deferredInstallPrompt = null; render(); });
+    }
+    function showInstallHelp() {
+      openModal(`
+        <h3 style="margin:0 0 10px;font-size:19px;font-weight:700">Install Bhavesh OS</h3>
+        <div class="stack-sm small muted" style="line-height:1.6">
+          <div><strong style="color:var(--text)">Android Chrome:</strong> Menu (⋮) → <em>Install app</em> / <em>Add to Home screen</em>, or download <strong>BhaveshOS.apk</strong>.</div>
+          <div><strong style="color:var(--text)">iPhone Safari:</strong> Share button (↑) → <em>Add to Home Screen</em>.</div>
+          <div><strong style="color:var(--text)">PC Chrome / Edge:</strong> Click the install icon in the right side of the address bar.</div>
+        </div>
+        <div class="row-gap" style="justify-content:flex-end;margin-top:18px">
+          <button class="btn btn-primary btn-sm" onclick="closeModal()">Got it</button>
+        </div>
+      `);
+    }
+
+    const initialHash = location.hash.replace('#', '');
+    if (['home', 'notes', 'todo', 'money', 'focus', 'settings'].includes(initialHash)) {
+      currentRoute = initialHash;
+    }
+
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
     }
 
     render();

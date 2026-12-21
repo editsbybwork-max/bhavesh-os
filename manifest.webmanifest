@@ -1,0 +1,51 @@
+{
+  "name": "Bhavesh OS",
+  "short_name": "Bhavesh OS",
+  "description": "Apple-style workspace for Notes, Voice To-Do List, Monthly Money & Kharcha, and Focus, Meditation & Deep Breath.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f5f5f7",
+  "theme_color": "#0071e3",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "New Note",
+      "short_name": "Note",
+      "url": "./#notes",
+      "icons": [{ "src": "icons/icon-96.png", "sizes": "96x96" }]
+    },
+    {
+      "name": "To-Do List",
+      "short_name": "To-Do",
+      "url": "./#todo",
+      "icons": [{ "src": "icons/icon-96.png", "sizes": "96x96" }]
+    },
+    {
+      "name": "Add Kharcha",
+      "short_name": "Money",
+      "url": "./#money",
+      "icons": [{ "src": "icons/icon-96.png", "sizes": "96x96" }]
+    },
+    {
+      "name": "Focus Studio",
+      "short_name": "Focus",
+      "url": "./#focus",
+      "icons": [{ "src": "icons/icon-96.png", "sizes": "96x96" }]
+    }
+  ]
+}
