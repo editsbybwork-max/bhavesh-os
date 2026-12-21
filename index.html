@@ -13,6 +13,13 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <script>
+    try {
+      var saved = JSON.parse(localStorage.getItem('bhavesh_os_v3') || '{}');
+      if (saved.prefs && saved.prefs.theme) document.documentElement.setAttribute('data-theme', saved.prefs.theme);
+      if (saved.prefs && saved.prefs.accent) document.documentElement.setAttribute('data-accent', saved.prefs.accent);
+    } catch (e) {}
+  </script>
   <style>
     /* =====================================================================
        APPLE STUDIO DESIGN TOKENS — LIGHT & SPACE BLACK (ZERO FLICKER)
@@ -272,7 +279,7 @@
     /* =====================================================================
        TYPOGRAPHY, CARDS, BUTTONS, INPUTS
        ===================================================================== */
-    .view-enter { animation: viewIn 0.28s var(--ease-spring); }
+    html.app-ready .view-enter { animation: viewIn 0.24s var(--ease-spring); }
     @keyframes viewIn {
       from { opacity: 0; transform: translateY(6px); }
       to   { opacity: 1; transform: translateY(0); }
@@ -1805,7 +1812,7 @@
               ${deferredInstallPrompt
                 ? `<button class="btn btn-primary btn-sm" onclick="triggerInstallApp()">${ICONS.download}<span>Install App</span></button>`
                 : `<button class="btn btn-secondary btn-sm" onclick="showInstallHelp()">${ICONS.download}<span>Add to Home Screen</span></button>`}
-              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS-v1.2.apk" download="BhaveshOS-v1.2.apk">${ICONS.download}<span>Download Android APK</span></a>
+              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS-v1.3.apk" download="BhaveshOS-v1.3.apk">${ICONS.download}<span>Download Android APK</span></a>
             </div>
           </section>` : ''}
 
@@ -2393,6 +2400,12 @@
     }
 
     render();
+    requestAnimationFrame(() => {
+      document.documentElement.classList.add('app-ready');
+      if (window.AndroidBridge && typeof window.AndroidBridge.onAppReady === 'function') {
+        try { window.AndroidBridge.onAppReady(); } catch {}
+      }
+    });
   </script>
 </body>
 </html>
