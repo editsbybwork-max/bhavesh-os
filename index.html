@@ -863,7 +863,11 @@
       const meta = document.getElementById('meta-theme-color');
       if (meta) meta.setAttribute('content', state.prefs.theme === 'dark' ? '#08080a' : '#f5f5f7');
       if (window.AndroidBridge && typeof window.AndroidBridge.setNativeTheme === 'function') {
-        try { window.AndroidBridge.setNativeTheme(state.prefs.theme === 'dark'); } catch {}
+        const isDark = state.prefs.theme === 'dark';
+        if (applyTheme._lastDark !== isDark) {
+          applyTheme._lastDark = isDark;
+          try { window.AndroidBridge.setNativeTheme(isDark); } catch {}
+        }
       }
       if (instant) {
         void root.offsetHeight;
@@ -1812,7 +1816,7 @@
               ${deferredInstallPrompt
                 ? `<button class="btn btn-primary btn-sm" onclick="triggerInstallApp()">${ICONS.download}<span>Install App</span></button>`
                 : `<button class="btn btn-secondary btn-sm" onclick="showInstallHelp()">${ICONS.download}<span>Add to Home Screen</span></button>`}
-              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS-v1.4.apk" download="BhaveshOS-v1.4.apk">${ICONS.download}<span>Download Android APK</span></a>
+              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS-v1.5.apk" download="BhaveshOS-v1.5.apk">${ICONS.download}<span>Download Android APK</span></a>
             </div>
           </section>` : ''}
 
@@ -2361,18 +2365,25 @@
         default:         app.innerHTML = viewHome();
       }
       if (currentRoute === 'focus' && activeTicker === 'breath') updateBreathVisuals();
-      if (window.AndroidBridge && typeof window.AndroidBridge.setCurrentRoute === 'function') {
-        try { window.AndroidBridge.setCurrentRoute(currentRoute); } catch {}
-      }
-      if (currentRoute === 'home' && window.AndroidBridge && typeof window.AndroidBridge.scheduleSnapshot === 'function') {
-        clearTimeout(render._snapT);
-        render._snapT = setTimeout(() => {
-          if (currentRoute === 'home' && !document.getElementById('modal-root')?.innerHTML) {
-            try { window.AndroidBridge.scheduleSnapshot(); } catch {}
-          }
-        }, 450);
-      }
     }
+
+    window.handleNativeBack = function() {
+      const modalRoot = document.getElementById('modal-root');
+      if (modalRoot && modalRoot.innerHTML.trim()) {
+        closeModal();
+        return true;
+      }
+      if (currentRoute === 'notes' && mobileEditingNote) {
+        mobileEditingNote = false;
+        render();
+        return true;
+      }
+      if (currentRoute !== 'home') {
+        navigate('home');
+        return true;
+      }
+      return false;
+    };
 
     let deferredInstallPrompt = null;
     window.addEventListener('beforeinstallprompt', (e) => {
@@ -2404,7 +2415,7 @@
       currentRoute = initialHash;
     }
 
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.AndroidBridge) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       });
@@ -2413,9 +2424,6 @@
     render();
     requestAnimationFrame(() => {
       document.documentElement.classList.add('app-ready');
-      if (window.AndroidBridge && typeof window.AndroidBridge.onAppReady === 'function') {
-        try { window.AndroidBridge.onAppReady(); } catch {}
-      }
     });
   </script>
 </body>
