@@ -1812,7 +1812,7 @@
               ${deferredInstallPrompt
                 ? `<button class="btn btn-primary btn-sm" onclick="triggerInstallApp()">${ICONS.download}<span>Install App</span></button>`
                 : `<button class="btn btn-secondary btn-sm" onclick="showInstallHelp()">${ICONS.download}<span>Add to Home Screen</span></button>`}
-              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS-v1.3.apk" download="BhaveshOS-v1.3.apk">${ICONS.download}<span>Download Android APK</span></a>
+              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS-v1.4.apk" download="BhaveshOS-v1.4.apk">${ICONS.download}<span>Download Android APK</span></a>
             </div>
           </section>` : ''}
 
@@ -2361,6 +2361,17 @@
         default:         app.innerHTML = viewHome();
       }
       if (currentRoute === 'focus' && activeTicker === 'breath') updateBreathVisuals();
+      if (window.AndroidBridge && typeof window.AndroidBridge.setCurrentRoute === 'function') {
+        try { window.AndroidBridge.setCurrentRoute(currentRoute); } catch {}
+      }
+      if (currentRoute === 'home' && window.AndroidBridge && typeof window.AndroidBridge.scheduleSnapshot === 'function') {
+        clearTimeout(render._snapT);
+        render._snapT = setTimeout(() => {
+          if (currentRoute === 'home' && !document.getElementById('modal-root')?.innerHTML) {
+            try { window.AndroidBridge.scheduleSnapshot(); } catch {}
+          }
+        }, 450);
+      }
     }
 
     let deferredInstallPrompt = null;
