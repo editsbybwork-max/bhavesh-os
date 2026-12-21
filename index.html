@@ -229,9 +229,10 @@
     }
 
     .dock-wrap {
-      position: fixed; left: 0; right: 0;
-      bottom: max(12px, env(safe-area-inset-bottom));
-      display: flex; justify-content: center; pointer-events: none; z-index: 50; padding: 0 12px;
+      position: fixed; left: 0; right: 0; bottom: 0;
+      display: flex; justify-content: center; pointer-events: none; z-index: 50;
+      padding: 12px 12px max(10px, env(safe-area-inset-bottom));
+      background: linear-gradient(to top, var(--bg) 68%, transparent);
     }
     nav.dock {
       pointer-events: auto;
@@ -1804,7 +1805,7 @@
               ${deferredInstallPrompt
                 ? `<button class="btn btn-primary btn-sm" onclick="triggerInstallApp()">${ICONS.download}<span>Install App</span></button>`
                 : `<button class="btn btn-secondary btn-sm" onclick="showInstallHelp()">${ICONS.download}<span>Add to Home Screen</span></button>`}
-              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS.apk" download="BhaveshOS.apk">${ICONS.download}<span>Download Android APK</span></a>
+              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS-v1.2.apk" download="BhaveshOS-v1.2.apk">${ICONS.download}<span>Download Android APK</span></a>
             </div>
           </section>` : ''}
 
