@@ -734,6 +734,13 @@
       const [y, m, d] = iso.split('-').map(Number);
       return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
     }
+    function formatDateShort(iso) {
+      if (!iso) return '';
+      if (iso === todayISO()) return 'Today';
+      if (iso === offsetDateISO(-1)) return 'Yesterday';
+      const [y, m, d] = iso.split('-').map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    }
     function formatMonthNice(ym) {
       const [y, m] = ym.split('-').map(Number);
       return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
@@ -756,9 +763,11 @@
             title: 'Quick thoughts & ideas',
             folder: 'Personal',
             pinned: true,
+            date: todayISO(),
             body: 'Keep things simple, quiet, and intentional today.\n\n• Capture ideas fast\n• Track every kharcha cleanly\n• Take 5 minutes to breathe between work blocks',
             checklist: [],
             updatedAt: nowTime(),
+            updatedDate: todayISO(),
           }
         ],
         activeNoteId: noteId,
@@ -782,6 +791,7 @@
     let currentRoute = 'home'; // home | notes | todo | money | focus | settings
     let noteSearch = '';
     let noteFolderFilter = 'ALL';
+    let selectedNoteMonth = 'ALL'; // ALL | 'YYYY-MM'
     let mobileEditingNote = false;
 
     let todoSelectedDate = todayISO();
@@ -791,6 +801,7 @@
     let activeRecognition = null;
 
     let selectedMonth = thisMonthISO();
+    let selectedFocusMonth = thisMonthISO();
     let quickTxType = 'expense';
     let moneyFilter = 'ALL'; // ALL | expense | income
 
@@ -806,19 +817,29 @@
         if (!raw) return defaultState();
         const p = JSON.parse(raw);
         const base = defaultState();
+        const fallbackDate = todayISO();
+        const notes = Array.isArray(p.notes)
+          ? p.notes.map(n => ({ ...n, date: n.date || fallbackDate, updatedDate: n.updatedDate || n.date || fallbackDate }))
+          : base.notes;
+        const rawStudio = p.studio || {};
+        const sessions = Array.isArray(rawStudio.sessions)
+          ? rawStudio.sessions.map(s => ({ ...s, date: s.date || fallbackDate }))
+          : [];
         return {
           ...base,
           ...p,
           profile: { ...base.profile, ...(p.profile || {}) },
           prefs: { ...base.prefs, ...(p.prefs || {}) },
+          notes,
           todos: Array.isArray(p.todos) ? p.todos : base.todos,
           monthlyRecords: p.monthlyRecords || {},
           studio: {
             ...base.studio,
-            ...(p.studio || {}),
-            focus: { ...base.studio.focus, ...(p.studio?.focus || {}) },
-            meditation: { ...base.studio.meditation, ...(p.studio?.meditation || {}) },
-            breath: { ...base.studio.breath, ...(p.studio?.breath || {}) },
+            ...rawStudio,
+            sessions,
+            focus: { ...base.studio.focus, ...(rawStudio.focus || {}) },
+            meditation: { ...base.studio.meditation, ...(rawStudio.meditation || {}) },
+            breath: { ...base.studio.breath, ...(rawStudio.breath || {}) },
           },
         };
       } catch {
@@ -951,10 +972,58 @@
     function getStudioTotals() {
       const today = todayISO();
       const todayList = state.studio.sessions.filter(s => s.date === today);
-      const focusMin = todayList.filter(s => s.mode === 'focus').reduce((a, s) => a + s.minutes, 0);
-      const medMin = todayList.filter(s => s.mode === 'meditation').reduce((a, s) => a + s.minutes, 0);
-      const breathMin = todayList.filter(s => s.mode === 'breath').reduce((a, s) => a + s.minutes, 0);
+      const focusMin = todayList.filter(s => s.mode === 'focus').reduce((a, s) => a + Number(s.minutes || 0), 0);
+      const medMin = todayList.filter(s => s.mode === 'meditation').reduce((a, s) => a + Number(s.minutes || 0), 0);
+      const breathMin = todayList.filter(s => s.mode === 'breath').reduce((a, s) => a + Number(s.minutes || 0), 0);
       return { focusMin, medMin, breathMin, totalMin: focusMin + medMin + breathMin };
+    }
+
+    function getStudioMonthStats(ym) {
+      const list = state.studio.sessions.filter(s => (s.date || '').startsWith(ym));
+      const focusMin = list.filter(s => s.mode === 'focus').reduce((a, s) => a + Number(s.minutes || 0), 0);
+      const medMin = list.filter(s => s.mode === 'meditation').reduce((a, s) => a + Number(s.minutes || 0), 0);
+      const breathMin = list.filter(s => s.mode === 'breath').reduce((a, s) => a + Number(s.minutes || 0), 0);
+      const daysSet = new Set(list.map(s => s.date).filter(Boolean));
+      const byDateMap = new Map();
+      list.forEach(s => {
+        const d = s.date || todayISO();
+        if (!byDateMap.has(d)) byDateMap.set(d, []);
+        byDateMap.get(d).push(s);
+      });
+      const byDate = Array.from(byDateMap.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+      return { list, focusMin, medMin, breathMin, totalMin: focusMin + medMin + breathMin, activeDays: daysSet.size, byDate };
+    }
+
+    function getStudioStreak() {
+      const dates = new Set(state.studio.sessions.map(s => s.date).filter(Boolean));
+      if (dates.size === 0) return 0;
+      let streak = 0;
+      let offset = dates.has(todayISO()) ? 0 : (dates.has(offsetDateISO(-1)) ? -1 : 999);
+      if (offset === 999) return 0;
+      while (dates.has(offsetDateISO(offset))) {
+        streak += 1;
+        offset -= 1;
+      }
+      return streak;
+    }
+
+    function getStudioMonthlyArchive() {
+      const map = new Map();
+      state.studio.sessions.forEach(s => {
+        const ym = (s.date || todayISO()).slice(0, 7);
+        if (!map.has(ym)) map.set(ym, { month: ym, focusMin: 0, medMin: 0, breathMin: 0, totalMin: 0, count: 0, days: new Set() });
+        const rec = map.get(ym);
+        const mins = Number(s.minutes || 0);
+        if (s.mode === 'focus') rec.focusMin += mins;
+        else if (s.mode === 'meditation') rec.medMin += mins;
+        else rec.breathMin += mins;
+        rec.totalMin += mins;
+        rec.count += 1;
+        if (s.date) rec.days.add(s.date);
+      });
+      return Array.from(map.values())
+        .map(r => ({ ...r, activeDays: r.days.size }))
+        .sort((a, b) => b.month.localeCompare(a.month));
     }
 
     function greeting() {
@@ -1160,7 +1229,7 @@
                   <div class="card card-interactive" onclick="openNote('${n.id}')">
                     <div class="row-between" style="margin-bottom:6px">
                       <span class="badge badge-amber">${esc(n.folder || 'Personal')}</span>
-                      <span class="small muted">${esc(n.updatedAt || '')}</span>
+                      <span class="small muted tabular">${esc(formatDateShort(n.date || todayISO()))}${n.updatedAt ? ' · ' + esc(n.updatedAt) : ''}</span>
                     </div>
                     <div style="font-size:15.5px;font-weight:650">${esc(n.title || 'Untitled note')}</div>
                     <div class="small muted" style="margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(n.body || 'Empty note')}</div>
@@ -1221,9 +1290,10 @@
                     <button class="note-list-item ${activeNote?.id===n.id?'active':''}" onclick="selectNote('${n.id}')">
                       <div class="row-between" style="gap:6px;flex-wrap:nowrap">
                         <div class="note-item-title">${n.pinned ? '★ ' : ''}${esc(n.title || 'Untitled note')}</div>
-                        <span class="small muted" style="flex-shrink:0">${esc(n.updatedAt || '')}</span>
+                        <span class="small muted tabular" style="flex-shrink:0">${esc(formatDateShort(n.date || todayISO()))}</span>
                       </div>
                       <div class="note-item-preview">${esc((n.body || '').replace(/\n/g, ' ') || 'No content yet')}</div>
+                      <div class="small muted tabular" style="margin-top:3px;font-size:11px">${esc(n.folder || 'Personal')} · ${esc(n.updatedAt || '')}</div>
                     </button>`).join('')}
               </div>
             </aside>
@@ -1241,6 +1311,7 @@
                       <select class="select" style="width:auto;padding:5px 10px;font-size:12.5px;font-weight:600" onchange="updateNoteField('${activeNote.id}','folder',this.value)">
                         ${NOTE_FOLDERS.map(f => `<option value="${f}" ${activeNote.folder===f?'selected':''}>${f}</option>`).join('')}
                       </select>
+                      <input type="date" class="input" style="width:auto;padding:5px 10px;font-size:12.5px;font-weight:600" value="${esc(activeNote.date || todayISO())}" onchange="updateNoteField('${activeNote.id}','date',this.value||todayISO())" title="Note date" />
                     </div>
                     <div class="row-gap" style="gap:4px">
                       <button class="icon-btn ${activeNote.pinned?'active':''}" style="width:32px;height:32px" onclick="togglePinNote('${activeNote.id}')" title="Pin note">${ICONS.pin}</button>
@@ -1264,14 +1335,64 @@
                   <textarea class="note-body-input" placeholder="Start writing… (auto-saves as you type)" oninput="updateNoteField('${activeNote.id}','body',this.value,true)">${esc(activeNote.body)}</textarea>
 
                   <div class="row-between" style="border-top:1px solid var(--border);padding-top:10px">
-                    <span class="small muted tabular" id="note-meta-line">${wordCount} words · Saved ${esc(activeNote.updatedAt || 'just now')}</span>
+                    <span class="small muted tabular" id="note-meta-line">${wordCount} words · ${esc(formatDateNice(activeNote.date || todayISO()))} · Saved ${esc(formatDateShort(activeNote.updatedDate || activeNote.date || todayISO()))} ${esc(activeNote.updatedAt || 'just now')}</span>
                     <button class="btn btn-ghost btn-xs" onclick="addChecklistItem('${activeNote.id}')">+ Checklist line</button>
                   </div>
                 `}
             </section>
           </div>
+
+          <!-- Saved Notes Record (Date-wise & Month Filter) -->
+          ${renderNotesRecordSection()}
         </div>
       `;
+    }
+
+    function renderNotesRecordSection() {
+      const source = state.notes.filter(n => selectedNoteMonth === 'ALL' || (n.date || '').startsWith(selectedNoteMonth));
+      const byDateMap = new Map();
+      source.forEach(n => {
+        const d = n.date || todayISO();
+        if (!byDateMap.has(d)) byDateMap.set(d, []);
+        byDateMap.get(d).push(n);
+      });
+      const dateGroups = Array.from(byDateMap.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+
+      return `
+        <section class="section">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow" style="margin-bottom:2px">Saved Notes Record</div>
+              <h2 class="section-title">Notes by date</h2>
+            </div>
+            <div class="row-gap">
+              <button class="pill ${selectedNoteMonth==='ALL'?'active-amber':''}" onclick="selectedNoteMonth='ALL';render()">All</button>
+              <input type="month" class="input" style="width:auto;padding:6px 10px" value="${selectedNoteMonth==='ALL'?thisMonthISO():esc(selectedNoteMonth)}" onchange="selectedNoteMonth=this.value||'ALL';render()" />
+            </div>
+          </div>
+          ${dateGroups.length === 0
+            ? `<div class="card empty">No notes saved for this period.</div>`
+            : `<div class="stack">${dateGroups.map(([dateIso, items]) => `
+                <div class="card stack-sm">
+                  <div class="row-between">
+                    <div>
+                      <div style="font-size:15.5px;font-weight:700">${formatDateNice(dateIso)}</div>
+                      <div class="small muted tabular">${esc(dateIso)}</div>
+                    </div>
+                    <span class="badge badge-amber tabular">${items.length} ${items.length===1?'note':'notes'}</span>
+                  </div>
+                  <div class="stack-sm">
+                    ${items.map(n => `
+                      <button class="row-between" style="width:100%;text-align:left;padding:9px 11px;border-radius:var(--r-xs);background:var(--surface-subtle)" onclick="selectNote('${n.id}');window.scrollTo({top:0,behavior:'smooth'})">
+                        <div style="min-width:0;flex:1">
+                          <div class="small" style="font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n.pinned ? '★ ' : ''}${esc(n.title || 'Untitled note')}</div>
+                          <div class="small muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(n.folder || 'Personal')} · ${esc((n.body || '').replace(/\n/g,' ') || 'Empty note')}</div>
+                        </div>
+                        <span class="small muted tabular" style="flex-shrink:0">${esc(n.updatedAt || '')}</span>
+                      </button>`).join('')}
+                  </div>
+                </div>`).join('')}</div>`}
+        </section>`;
     }
 
     /* =====================================================================
@@ -1561,7 +1682,7 @@
             </div>
             <div style="min-width:0">
               <div class="tx-title">${esc(t.title)}</div>
-              <div class="tx-meta">${esc(t.category)} · ${esc(t.mode || 'UPI')} · ${esc(t.date)}</div>
+              <div class="tx-meta">${esc(t.category)} · ${esc(t.mode || 'UPI')} · ${esc(formatDateShort(t.date))}</div>
             </div>
           </div>
           <div class="row-gap" style="gap:4px;flex-wrap:nowrap">
@@ -1576,11 +1697,10 @@
 
     function groupTransactionsByDate(list) {
       const today = todayISO();
-      const yest = offsetDateISO(-1);
       const map = new Map();
       list.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).forEach(t => {
         const d = t.date || today;
-        const label = d === today ? 'Today' : d === yest ? 'Yesterday' : d;
+        const label = formatDateNice(d);
         if (!map.has(label)) map.set(label, []);
         map.get(label).push(t);
       });
@@ -1593,6 +1713,9 @@
     function viewFocus() {
       const mode = state.studio.mode;
       const st = getStudioTotals();
+      const ms = getStudioMonthStats(selectedFocusMonth);
+      const streak = getStudioStreak();
+      const archive = getStudioMonthlyArchive();
 
       return `
         <div class="view-enter">
@@ -1600,12 +1723,14 @@
             <div>
               <div class="eyebrow">Mind &amp; Craft</div>
               <h1 class="title">Focus Studio</h1>
-              <p class="subtitle tabular">Today: ${st.focusMin}m focus · ${st.medMin}m meditation · ${st.breathMin}m breath</p>
+              <p class="subtitle tabular">Today: ${st.focusMin}m focus · ${st.medMin}m meditation · ${st.breathMin}m breath${streak > 0 ? ` · ${streak}D streak` : ''}</p>
             </div>
-            <button class="btn btn-secondary btn-sm" onclick="toggleSoundChime()">
-              ${state.prefs.soundChime ? ICONS.volume : ICONS.mute}
-              <span>Chime ${state.prefs.soundChime ? 'On' : 'Off'}</span>
-            </button>
+            <div class="row-gap">
+              <button class="btn btn-secondary btn-sm" onclick="toggleSoundChime()">
+                ${state.prefs.soundChime ? ICONS.volume : ICONS.mute}
+                <span>Chime ${state.prefs.soundChime ? 'On' : 'Off'}</span>
+              </button>
+            </div>
           </div>
 
           <div style="display:flex;justify-content:center;margin-bottom:16px">
@@ -1618,25 +1743,103 @@
 
           ${mode === 'focus' ? renderFocusPanel() : mode === 'meditation' ? renderMeditationPanel() : renderBreathPanel()}
 
+          <!-- Monthly Summary Card (Exact same pattern as Money) -->
+          <section class="card" style="margin-top:20px">
+            <div class="row-between">
+              <div>
+                <div class="eyebrow" style="color:var(--teal);margin-bottom:2px">${formatMonthNice(selectedFocusMonth)} Summary</div>
+                <div class="small muted tabular">${ms.activeDays} active ${ms.activeDays===1?'day':'days'} · ${ms.list.length} ${ms.list.length===1?'session':'sessions'} · <strong style="color:var(--accent)">${streak}D streak</strong></div>
+              </div>
+              <input type="month" class="input" style="width:auto;padding:6px 10px" value="${esc(selectedFocusMonth)}" onchange="selectedFocusMonth=this.value||thisMonthISO();render()" />
+            </div>
+            <div class="money-stat-grid">
+              <div class="money-stat-box">
+                <div class="eyebrow" style="margin:0">Focus</div>
+                <div class="money-stat-val tabular" style="color:var(--accent)">${ms.focusMin}m</div>
+              </div>
+              <div class="money-stat-box">
+                <div class="eyebrow" style="margin:0">Meditation</div>
+                <div class="money-stat-val tabular" style="color:var(--green)">${ms.medMin}m</div>
+              </div>
+              <div class="money-stat-box">
+                <div class="eyebrow" style="margin:0">Deep Breath</div>
+                <div class="money-stat-val tabular" style="color:var(--teal)">${ms.breathMin}m</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Date-wise Saved Record for Selected Month -->
           <section class="section">
             <div class="section-head">
-              <h2 class="section-title">Recent sessions</h2>
-              <span class="small muted tabular">${state.studio.sessions.length} logged</span>
+              <div>
+                <div class="eyebrow" style="margin-bottom:2px">Saved Daily Record</div>
+                <h2 class="section-title">Sessions by date · ${formatMonthNice(selectedFocusMonth)}</h2>
+              </div>
+              <span class="small muted tabular">${ms.byDate.length} ${ms.byDate.length===1?'day':'days'} saved</span>
             </div>
-            ${state.studio.sessions.length === 0
-              ? `<div class="card empty">Complete a Focus, Meditation, or Deep Breath session to see it logged here.</div>`
-              : `<div class="card stack-sm">${state.studio.sessions.slice(0, 12).map(s => `
-                  <div class="row-between" style="padding:10px 12px;border-radius:var(--r-sm);background:var(--surface-subtle)">
-                    <div class="row-gap">
-                      <span class="badge ${s.mode==='focus'?'badge-accent':s.mode==='meditation'?'badge-green':'badge-teal'}">${s.mode==='focus'?'Focus':s.mode==='meditation'?'Meditation':'Deep Breath'}</span>
-                      <div>
-                        <div style="font-size:14px;font-weight:600">${esc(s.label)}</div>
-                        <div class="small muted">${esc(s.time)}</div>
+            ${ms.byDate.length === 0
+              ? `<div class="card empty">No Focus, Meditation, or Deep Breath sessions saved for ${formatMonthNice(selectedFocusMonth)} yet.</div>`
+              : `<div class="stack">${ms.byDate.map(([dateIso, items]) => {
+                  const df = items.filter(x => x.mode === 'focus').reduce((a, x) => a + Number(x.minutes || 0), 0);
+                  const dm = items.filter(x => x.mode === 'meditation').reduce((a, x) => a + Number(x.minutes || 0), 0);
+                  const db = items.filter(x => x.mode === 'breath').reduce((a, x) => a + Number(x.minutes || 0), 0);
+                  return `
+                    <div class="card stack-sm">
+                      <div class="row-between">
+                        <div>
+                          <div style="font-size:15.5px;font-weight:700">${formatDateNice(dateIso)}</div>
+                          <div class="small muted tabular">${esc(dateIso)}</div>
+                        </div>
+                        <div class="row-gap" style="gap:5px">
+                          ${df > 0 ? `<span class="badge badge-accent tabular">Focus ${df}m</span>` : ''}
+                          ${dm > 0 ? `<span class="badge badge-green tabular">Med ${dm}m</span>` : ''}
+                          ${db > 0 ? `<span class="badge badge-teal tabular">Breath ${db}m</span>` : ''}
+                          <span class="badge badge-muted tabular">${df + dm + db}m total</span>
+                        </div>
                       </div>
-                    </div>
-                    <div class="row-gap">
-                      <span class="badge badge-muted tabular">${s.minutes}m</span>
-                      <button class="icon-btn" style="width:28px;height:28px" onclick="deleteStudioSession('${s.id}')">${ICONS.trash}</button>
+                      <div class="stack-sm">
+                        ${items.map(s => `
+                          <div class="row-between" style="padding:9px 11px;border-radius:var(--r-sm);background:var(--surface-subtle)">
+                            <div class="row-gap">
+                              <span class="badge ${s.mode==='focus'?'badge-accent':s.mode==='meditation'?'badge-green':'badge-teal'}">${s.mode==='focus'?'Focus':s.mode==='meditation'?'Meditation':'Deep Breath'}</span>
+                              <div>
+                                <div style="font-size:13.5px;font-weight:600">${esc(s.label)}</div>
+                                <div class="small muted tabular">${esc(s.time)}</div>
+                              </div>
+                            </div>
+                            <div class="row-gap" style="gap:4px">
+                              <span class="badge badge-muted tabular">${s.minutes}m</span>
+                              <button class="icon-btn" style="width:28px;height:28px" onclick="deleteStudioSession('${s.id}')" title="Delete session">${ICONS.trash}</button>
+                            </div>
+                          </div>`).join('')}
+                      </div>
+                    </div>`;
+                }).join('')}</div>`}
+          </section>
+
+          <!-- Saved Monthly Ledger (All Months) -->
+          <section class="section">
+            <div class="section-head">
+              <div>
+                <div class="eyebrow" style="margin-bottom:2px">Saved Monthly Ledger</div>
+                <h2 class="section-title">Monthly focus &amp; calm history</h2>
+              </div>
+              <span class="small muted tabular">${archive.length} ${archive.length===1?'month':'months'}</span>
+            </div>
+            ${archive.length === 0
+              ? `<div class="card empty">Monthly Focus, Meditation, and Deep Breath totals save automatically as you complete sessions.</div>`
+              : `<div class="stack-sm">${archive.map(rec => `
+                  <div class="card card-interactive" style="padding:14px 16px;border-color:${rec.month===selectedFocusMonth?'var(--accent)':'var(--border)'}" onclick="selectedFocusMonth='${rec.month}';render()">
+                    <div class="row-between">
+                      <div>
+                        <div style="font-size:15.5px;font-weight:700">${formatMonthNice(rec.month)}</div>
+                        <div class="small muted tabular">${rec.activeDays} active ${rec.activeDays===1?'day':'days'} · ${rec.count} ${rec.count===1?'session':'sessions'}</div>
+                      </div>
+                      <div class="row-gap" style="gap:6px">
+                        <span class="badge badge-accent tabular">Focus ${rec.focusMin}m</span>
+                        <span class="badge badge-green tabular">Med ${rec.medMin}m</span>
+                        <span class="badge badge-teal tabular">Breath ${rec.breathMin}m</span>
+                      </div>
                     </div>
                   </div>`).join('')}</div>`}
           </section>
@@ -1816,7 +2019,7 @@
               ${deferredInstallPrompt
                 ? `<button class="btn btn-primary btn-sm" onclick="triggerInstallApp()">${ICONS.download}<span>Install App</span></button>`
                 : `<button class="btn btn-secondary btn-sm" onclick="showInstallHelp()">${ICONS.download}<span>Add to Home Screen</span></button>`}
-              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS-v1.5.apk" download="BhaveshOS-v1.5.apk">${ICONS.download}<span>Download Android APK</span></a>
+              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS-v1.6.apk" download="BhaveshOS-v1.6.apk">${ICONS.download}<span>Download Android APK</span></a>
             </div>
           </section>` : ''}
 
@@ -1841,9 +2044,11 @@
         title: '',
         folder: noteFolderFilter === 'Work' || noteFolderFilter === 'Ideas' ? noteFolderFilter : 'Personal',
         pinned: false,
+        date: todayISO(),
         body: '',
         checklist: [],
         updatedAt: nowTime(),
+        updatedDate: todayISO(),
       };
       state.notes.unshift(n);
       state.activeNoteId = n.id;
@@ -1858,12 +2063,16 @@
     function updateNoteField(id, field, value, skipRender) {
       const n = state.notes.find(x => x.id === id);
       if (!n) return;
-      n[field] = value; n.updatedAt = nowTime(); saveState();
+      n[field] = value;
+      n.updatedAt = nowTime();
+      n.updatedDate = todayISO();
+      if (!n.date) n.date = todayISO();
+      saveState();
       if (skipRender) {
         const meta = document.getElementById('note-meta-line');
         if (meta && field === 'body') {
           const wc = value.trim() ? value.trim().split(/\s+/).length : 0;
-          meta.textContent = `${wc} words · Saved ${n.updatedAt}`;
+          meta.textContent = `${wc} words · ${formatDateNice(n.date)} · Saved ${formatDateShort(n.updatedDate)} ${n.updatedAt}`;
         }
         const activeBtn = document.querySelector('.note-list-item.active .note-item-title');
         if (activeBtn && field === 'title') activeBtn.textContent = (n.pinned ? '★ ' : '') + (value || 'Untitled note');
@@ -2250,7 +2459,9 @@
       const cfg = state.studio[mode];
       const mins = manual ? Math.max(1, Math.round((cfg.duration * 60 - cfg.remainingSec) / 60)) : cfg.duration;
       const label = mode === 'focus' ? (cfg.label || 'Deep work') : mode === 'meditation' ? cfg.anchor : (BREATH_PATTERNS[cfg.pattern]?.name || 'Deep breath');
-      state.studio.sessions.unshift({ id: uid(), mode, label, minutes: mins, time: nowTime(), date: todayISO() });
+      const today = todayISO();
+      state.studio.sessions.unshift({ id: uid(), mode, label, minutes: mins, time: nowTime(), date: today });
+      selectedFocusMonth = today.slice(0, 7);
       cfg.remainingSec = cfg.duration * 60;
       if (mode === 'breath') breathElapsedMs = 0;
       playChime(528, 1.4, 0.09); saveState(); render();
