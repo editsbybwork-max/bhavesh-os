@@ -971,6 +971,8 @@
           breath: { pattern: 'box', duration: 3, remainingSec: 3 * 60 },
           sessions: [],
         },
+        memory: [], // { id, text, category, date }
+        companionHistory: [], // { role: 'user'|'ai', text, ts }
       };
     }
 
@@ -1029,6 +1031,8 @@
           notes,
           todos: Array.isArray(p.todos) ? p.todos : base.todos,
           monthlyRecords: p.monthlyRecords || {},
+          memory: Array.isArray(p.memory) ? p.memory : [],
+          companionHistory: Array.isArray(p.companionHistory) ? p.companionHistory.slice(-20) : [],
           studio: {
             ...base.studio,
             ...rawStudio,
@@ -2339,7 +2343,7 @@
               ${deferredInstallPrompt
                 ? `<button class="btn btn-primary btn-sm" onclick="triggerInstallApp()">${ICONS.download}<span>Install App</span></button>`
                 : `<button class="btn btn-secondary btn-sm" onclick="showInstallHelp()">${ICONS.download}<span>Add to Home Screen</span></button>`}
-              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS-v1.9.apk" download="BhaveshOS-v1.9.apk">${ICONS.download}<span>Download Android APK</span></a>
+              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS-v2.0.apk" download="BhaveshOS-v2.0.apk">${ICONS.download}<span>Download Android APK</span></a>
             </div>
           </section>` : ''}
 
@@ -2523,7 +2527,14 @@
         if (text && text.trim()) {
           handleCompanionQuery(text.trim(), true);
         } else {
-          renderVoiceCompanion();
+          updateCompanionMicUI();
+          if (!companionPaused && !companionSpeaking) {
+            setTimeout(() => {
+              if (companionOpen && !companionPaused && !companionSpeaking && !companionListening) {
+                startCompanionVoice();
+              }
+            }, 220);
+          }
         }
         return;
       }
@@ -2628,11 +2639,55 @@
     }
 
     /* =====================================================================
-       TWO-WAY HINDI & ENGLISH VOICE COMPANION
+       TWO-WAY HINDI & ENGLISH VOICE COMPANION (FRIEND & GUIDE)
        ===================================================================== */
     let companionPaused = false;
     let companionLastUser = '';
     let companionLastReply = '';
+    let cachedVoices = [];
+
+    if ('speechSynthesis' in window) {
+      try {
+        cachedVoices = window.speechSynthesis.getVoices() || [];
+        window.speechSynthesis.onvoiceschanged = () => {
+          try { cachedVoices = window.speechSynthesis.getVoices() || []; } catch {}
+        };
+      } catch {}
+    }
+
+    function pickBestWebVoice(lang) {
+      const voices = (cachedVoices && cachedVoices.length)
+        ? cachedVoices
+        : (('speechSynthesis' in window && window.speechSynthesis.getVoices()) || []);
+      if (!voices.length) return null;
+      const isHi = String(lang || '').toLowerCase().startsWith('hi');
+      const score = (v) => {
+        const name = (v.name || '').toLowerCase();
+        const vl = (v.lang || '').toLowerCase();
+        if (/espeak|robot/.test(name)) return -100;
+        let s = 0;
+        if (isHi) {
+          if (vl === 'hi-in' || vl === 'hi_in') s += 50;
+          else if (vl.startsWith('hi')) s += 35;
+          else if (vl === 'en-in' || vl === 'en_in') s += 10;
+          if (/swara|madhur|kalpana|hemant|google.*hindi|hindi/.test(name)) s += 35;
+        } else {
+          if (vl === 'en-in' || vl === 'en_in') s += 50;
+          else if (vl.startsWith('en')) s += 30;
+          if (/neerja|prabhat|rishi|google.*india|google uk|google us/.test(name)) s += 35;
+        }
+        if (/natural|neural|online|wavenet|enhanced|premium/.test(name)) s += 25;
+        if (/google/.test(name)) s += 15;
+        if (!v.localService) s += 8;
+        return s;
+      };
+      let best = null, bestScore = -999;
+      voices.forEach(v => {
+        const sc = score(v);
+        if (sc > bestScore) { bestScore = sc; best = v; }
+      });
+      return bestScore > 0 ? best : null;
+    }
 
     window.onVoiceState = function(st) {
       if (!companionOpen) return;
@@ -2650,17 +2705,20 @@
       if (companionOpen && !companionPaused) {
         updateCompanionMicUI();
         setTimeout(() => {
-          if (companionOpen && !companionPaused && !companionListening) {
+          if (companionOpen && !companionPaused && !companionListening && !companionSpeaking) {
             startCompanionVoice();
           }
-        }, 180);
+        }, 240);
       } else if (companionOpen) {
         updateCompanionMicUI();
       }
     };
 
     function speakText(text, langHint) {
-      const clean = String(text || '').replace(/[•★✓○₹]/g, '').trim();
+      const clean = String(text || '')
+        .replace(/[•★✓○₹"“”]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
       if (!clean) { window.onNativeTtsDone(); return; }
       const lang = langHint || companionLang || 'hi-IN';
       companionSpeaking = true;
@@ -2677,9 +2735,15 @@
         try {
           window.speechSynthesis.cancel();
           const u = new SpeechSynthesisUtterance(clean);
-          u.lang = lang;
-          u.rate = 1.0;
-          u.pitch = 1.02;
+          const bestVoice = pickBestWebVoice(lang);
+          if (bestVoice) {
+            u.voice = bestVoice;
+            u.lang = bestVoice.lang || lang;
+          } else {
+            u.lang = lang;
+          }
+          u.rate = 0.97;
+          u.pitch = 1.0;
           u.onend = () => window.onNativeTtsDone();
           u.onerror = () => window.onNativeTtsDone();
           window.speechSynthesis.speak(u);
@@ -2704,7 +2768,18 @@
       companionPaused = false;
       companionLastUser = '';
       const hi = companionLang === 'hi-IN';
-      companionLastReply = hi ? 'Haan boliye, main sun raha hoon…' : 'I am listening… go ahead.';
+      const userName = state.profile?.name || 'Bhavesh';
+      const td = getTodoStats(todayISO());
+      const pendCount = td.total - td.done;
+      if (pendCount > 0) {
+        companionLastReply = hi
+          ? `Haan ${userName}, bol — main sun raha hoon. Aaj ${pendCount} kaam baaki hai, batao kya update hai?`
+          : `Hey ${userName}, I'm listening. You have ${pendCount} task${pendCount>1?'s':''} left today — how's it going?`;
+      } else {
+        companionLastReply = hi
+          ? `Haan ${userName}, bol yaar — main sun raha hoon…`
+          : `Hey ${userName}, I'm listening… go ahead.`;
+      }
       renderChrome();
       renderVoiceCompanion();
       startCompanionVoice();
@@ -2726,7 +2801,7 @@
       renderVoiceCompanion();
       if (companionOpen && !companionPaused && !companionSpeaking) {
         stopVoiceTask();
-        setTimeout(startCompanionVoice, 120);
+        setTimeout(startCompanionVoice, 150);
       }
     }
 
@@ -2734,7 +2809,7 @@
       if (companionSpeaking) {
         stopSpeaking();
         companionPaused = false;
-        startCompanionVoice();
+        setTimeout(startCompanionVoice, 120);
         return;
       }
       if (companionListening) {
@@ -2760,7 +2835,7 @@
       if (lbl) {
         const hi = companionLang === 'hi-IN';
         lbl.textContent = companionSpeaking
-          ? (hi ? 'Bol raha hoon…' : 'Speaking…')
+          ? (hi ? 'Bol raha hoon… (tap to interrupt)' : 'Speaking… (tap to interrupt)')
           : companionListening
             ? (hi ? 'Sun raha hoon…' : 'Listening…')
             : (hi ? 'Mic tap karein' : 'Tap orb to speak');
@@ -2774,6 +2849,7 @@
       if (!root) return;
       if (!companionOpen) { root.innerHTML = ''; return; }
       const hi = companionLang === 'hi-IN';
+      const memCount = (state.memory || []).length;
       root.innerHTML = `
         <div class="voice-live-overlay">
           <div class="voice-live-top">
@@ -2782,6 +2858,7 @@
               <button class="seg-btn ${companionLang==='en-IN'?'active':''}" style="padding:5px 12px;font-size:12px;${companionLang==='en-IN'?'background:#fff;color:#111':'color:rgba(255,255,255,0.75)'}" onclick="setCompanionLang('en-IN')">English</button>
             </div>
             <div class="row-gap" style="gap:8px">
+              ${memCount ? `<span class="voice-pill-dark" title="Saved personal memories" style="pointer-events:none;opacity:0.85">🧠 ${memCount}</span>` : ''}
               <button class="voice-pill-dark ${medMusicPlaying?'on':''}" onclick="toggleMeditationMusic()">${medMusicPlaying ? ICONS.volume : ICONS.mute}<span>${medMusicPlaying ? 'Music On' : 'Music'}</span></button>
               <button class="voice-pill-dark" onclick="closeVoiceCompanion()" aria-label="Close">✕</button>
             </div>
@@ -2807,7 +2884,7 @@
     }
 
     function startCompanionVoice() {
-      if (!companionOpen || companionPaused) return;
+      if (!companionOpen || companionPaused || companionSpeaking) return;
       stopSpeaking();
       if (window.AndroidVoice && typeof window.AndroidVoice.startVoiceWithLang === 'function') {
         companionListening = true;
@@ -2852,7 +2929,7 @@
       rec.onerror = (err) => {
         companionListening = false;
         activeRecognition = null;
-        if (companionOpen && !companionPaused && (err.error === 'no-speech' || err.error === 'aborted')) {
+        if (companionOpen && !companionPaused && !companionSpeaking && (err.error === 'no-speech' || err.error === 'aborted')) {
           setTimeout(startCompanionVoice, 250);
         } else {
           updateCompanionMicUI();
@@ -2861,35 +2938,148 @@
       rec.onend = () => {
         companionListening = false;
         activeRecognition = null;
-        updateCompanionMicUI();
+        if (companionOpen && !companionPaused && !companionSpeaking) {
+          setTimeout(startCompanionVoice, 280);
+        } else {
+          updateCompanionMicUI();
+        }
       };
       try { rec.start(); } catch { companionListening = false; updateCompanionMicUI(); }
     }
 
     function detectHindiIntent(q) {
       if (companionLang === 'hi-IN') return true;
-      return /[\u0900-\u097F]|\b(aaj|kal|kya|kyu|kyun|karna|chahiye|kaunse|baki|baaki|kitna|chalao|band|karo|mujhe|mera|meri|mere|kharcha|kamai|shuru|bolo|batao|likho|tick|diya|mila|paisa|paise)\b/i.test(q);
+      return /[\u0900-\u097F]|\b(aaj|kal|kya|kyu|kyun|karna|chahiye|kaunse|baki|baaki|kitna|chalao|band|karo|mujhe|mera|meri|mere|kharcha|kamai|shuru|bolo|batao|likho|tick|diya|mila|paisa|paise|yaad|bhai|dost|yaar|maine|kar|liye|hogaya)\b/i.test(q);
     }
 
-    function findBestPendingTask(pendingList, queryLower) {
-      if (!pendingList.length) return null;
-      const stop = new Set(['haan','han','ye','yeh','maine','task','complete','kar','diya','hai','toh','to','usko','tick','do','mark','done','finish','finished','mera','aaj','ka','ko','the','a','this','that']);
-      const words = queryLower.split(/\s+/).filter(w => w.length > 1 && !stop.has(w));
+    /* ----- Personal Memory Helpers ----- */
+    function addMemoryItem(rawFact, category) {
+      const clean = String(rawFact || '').replace(/\s+/g, ' ').trim();
+      if (!clean || clean.length < 3) return null;
+      if (!Array.isArray(state.memory)) state.memory = [];
+      const low = clean.toLowerCase();
+      const dup = state.memory.find(m => m.text.toLowerCase() === low || (low.length > 10 && m.text.toLowerCase().includes(low)));
+      if (dup) return dup;
+      const item = { id: uid(), text: clean.charAt(0).toUpperCase() + clean.slice(1), category: category || 'general', date: todayISO() };
+      state.memory.unshift(item);
+      if (state.memory.length > 40) state.memory = state.memory.slice(0, 40);
+      saveState();
+      return item;
+    }
+
+    function extractMemoryFact(q) {
+      let cleaned = q
+        .replace(/^(please\s+)?(yaad\s+rakh(?:na|o)?|bhoolna\s+mat|remember\s+(?:that|this|my)?|save\s+(?:in\s+)?memory(?:\s+that)?|note\s+this\s+about\s+me)\s*(?:ki|ke|that|:|-)?\s*/i, '')
+        .trim();
+      if (!cleaned) cleaned = q.trim();
+      return cleaned;
+    }
+
+    function pickContextMemory(queryLower) {
+      const mems = state.memory || [];
+      if (!mems.length) return null;
+      const words = (queryLower || '').split(/\s+/).filter(w => w.length > 2);
       let best = null, bestScore = 0;
-      pendingList.forEach(t => {
+      mems.forEach(m => {
+        const ml = m.text.toLowerCase();
+        let sc = 0;
+        words.forEach(w => { if (ml.includes(w)) sc += w.length; });
+        if (m.category === 'goal') sc += 2;
+        if (sc > bestScore) { bestScore = sc; best = m; }
+      });
+      return best || mems[0];
+    }
+
+    /* ----- Smart Task Matching & Synonym Engine ----- */
+    const TASK_SYNONYMS = {
+      workout: ['workout', 'gym', 'exercise', 'kasrat', 'training', 'pushup', 'pullup', 'run', 'running', 'walk', 'cardio', 'fitness', 'yoga'],
+      meditation: ['meditation', 'meditate', 'dhyan', 'mindful', 'mindfulness'],
+      breath: ['breath', 'breathing', 'saans', 'pranayama', 'deep'],
+      kharcha: ['kharcha', 'kharch', 'expense', 'income', 'money', 'hisab', 'paisa', 'paise', 'budget'],
+      video: ['video', 'edit', 'editing', 'reel', 'shoot', 'client', 'project', 'thumbnail'],
+      study: ['study', 'padhai', 'read', 'reading', 'book', 'course', 'learn', 'practice'],
+      water: ['water', 'paani', 'pani', 'hydrate'],
+    };
+
+    function expandQueryTerms(words) {
+      const expanded = new Set(words);
+      words.forEach(w => {
+        Object.values(TASK_SYNONYMS).forEach(group => {
+          if (group.some(g => g === w || (w.length >= 4 && (g.includes(w) || w.includes(g))))) {
+            group.forEach(g => expanded.add(g));
+          }
+        });
+      });
+      return Array.from(expanded);
+    }
+
+    function extractTaskKeywords(queryLower) {
+      const stop = new Set([
+        'haan','han','ha','ye','yeh','wo','woh','maine','aaj','kal','task','tasks','todo','kaam',
+        'complete','completed','kar','karna','kiya','diya','liya','karliya','kardiya','hai','hoon',
+        'ho','gaya','gayi','toh','to','usko','isko','ise','use','tick','do','mark','done','finish',
+        'finished','mera','meri','mere','ka','ki','ke','ko','se','mein','me','par','pe','abhi',
+        'the','a','an','this','that','it','my','today','just','please','bhai','yaar','dost','ok','thoda'
+      ]);
+      return queryLower
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .split(/\s+/)
+        .filter(w => w.length > 1 && !stop.has(w));
+    }
+
+    function findBestTaskInList(list, queryLower) {
+      if (!list.length) return { task: null, score: 0, keywords: [] };
+      const keywords = extractTaskKeywords(queryLower);
+      if (!keywords.length) return { task: null, score: 0, keywords: [] };
+      const expanded = expandQueryTerms(keywords);
+      let best = null, bestScore = 0;
+      list.forEach(t => {
         const tl = t.text.toLowerCase();
         let score = 0;
-        words.forEach(w => { if (tl.includes(w)) score += w.length; });
+        keywords.forEach(w => { if (tl.includes(w)) score += w.length * 3; });
+        expanded.forEach(w => { if (tl.includes(w)) score += w.length; });
         if (score > bestScore) { bestScore = score; best = t; }
       });
-      return best || pendingList[0];
+      return { task: best, score: bestScore, keywords };
+    }
+
+    function buildNextTaskReminder(hi, userName) {
+      const freshTd = getTodoStats(todayISO());
+      const rem = freshTd.list.filter(t => !t.done);
+      const st = getStudioTotals();
+      if (rem.length === 1) {
+        return hi
+          ? `Ab sirf 1 kaam baaki hai: "${rem[0].text}". Chaho toh isko bhi niptaa dete hain!`
+          : `Only 1 task left today: "${rem[0].text}". Let's knock that out next!`;
+      }
+      if (rem.length > 1) {
+        const preview = rem.slice(0, 2).map(t => `"${t.text}"`).join(hi ? ' aur ' : ' and ');
+        return hi
+          ? `Abhi aaj ke ${rem.length} kaam aur baaki hain — ${preview}${rem.length > 2 ? ' wagairah' : ''}. Next "${rem[0].text}" kar lena!`
+          : `You still have ${rem.length} tasks left today — ${preview}. Tackle "${rem[0].text}" next!`;
+      }
+      return hi
+        ? (st.medMin === 0 && st.breathMin === 0
+            ? `Wah ${userName}, aaj ke saare tasks complete ho gaye! Ab 5 minute Deep Breath ya Meditation kar lo.`
+            : `Zabardast ${userName}! Aaj ke saare tasks complete hain. Thoda relax karo aur aaj ka kharcha check kar lo.`)
+        : `Awesome ${userName}, every single task for today is done! Take 5 minutes to breathe or unwind.`;
+    }
+
+    function pushCompanionHistory(role, text) {
+      if (!Array.isArray(state.companionHistory)) state.companionHistory = [];
+      state.companionHistory.push({ role, text: String(text || '').slice(0, 260), ts: Date.now() });
+      if (state.companionHistory.length > 20) state.companionHistory = state.companionHistory.slice(-20);
+      saveState();
     }
 
     function handleCompanionQuery(rawText, shouldSpeak) {
       const q = rawText.trim();
       companionLastUser = q;
+      pushCompanionHistory('user', q);
+
       const lower = q.toLowerCase();
       const hi = detectHindiIntent(q);
+      const userName = state.profile?.name || 'Bhavesh';
       const td = getTodoStats(todayISO());
       const st = getStudioTotals();
       const ms = getStudioMonthStats(thisMonthISO());
@@ -2899,17 +3089,45 @@
       let reply = '';
       let speakLang = /[\u0900-\u097F]/.test(q) ? 'hi-IN' : companionLang;
 
-      // 1. Music Control (Play / Stop Meditation Music)
-      if (/(music|gaana|song|sound|dhun|audio)/i.test(lower)) {
-        if (/(stop|band|off|rok|pause|close)/i.test(lower)) {
-          toggleMeditationMusic(false);
-          reply = hi ? 'Meditation music band kar diya hai.' : 'Stopped the meditation music.';
+      // 1. Recall / Inspect Personal Memory ("tumhe mere baare mein kya yaad hai?")
+      if (/(kya\s+yaad\s+hai|mere\s+baare\s+mein|remember\s+about\s+me|what\s+do\s+you\s+remember|meri\s+memory|mere\s+goals|my\s+goals|my\s+memories)/i.test(lower)) {
+        const mems = state.memory || [];
+        if (!mems.length) {
+          reply = hi
+            ? `${userName}, abhi mujhe tumhare goals ya personal baatein save karne ka mauka nahi mila. Tum bolo "Yaad rakhna..." aur main hamesha yaad rakhunga!`
+            : `I haven't saved any personal notes yet, ${userName}. Just say "Remember that..." anytime and I'll keep it in mind!`;
         } else {
-          toggleMeditationMusic(true);
-          reply = hi ? 'Shaant meditation music chala diya hai. Gehri saans lein.' : 'Playing calm meditation music. Take a slow breath.';
+          const top = mems.slice(0, 3).map(x => x.text).join('; ');
+          reply = hi
+            ? `Haan ${userName}, mujhe yaad hai: ${top}. Aur aaj tumhare ${td.done} tasks aur ${st.totalMin}m focus sessions ho chuke hain.`
+            : `Of course, ${userName}. I remember: ${top}. Plus today you've done ${td.done} tasks and ${st.totalMin}m of focus.`;
         }
       }
-      // 2. Write in Notes ("note me ye likho...", "notes mein add karo...")
+      // 2. Save Personal Memory ("yaad rakhna...", "remember...", "mera goal ... hai")
+      else if (/(yaad\s+rakh|bhoolna\s+mat|remember\s+(?:that|this|my)|save\s+(?:this\s+)?(?:in\s+)?memory|mera\s+goal\s+hai|mera\s+goal|my\s+goal\s+is)/i.test(lower)) {
+        const fact = extractMemoryFact(q);
+        const cat = /(goal|sapna|target|ban|grow|fitness)/i.test(lower) ? 'goal' : 'personal';
+        const saved = addMemoryItem(fact, cat);
+        if (companionOpen) renderVoiceCompanion();
+        reply = saved
+          ? (hi
+              ? `Bilkul yaar, maine dil se yaad rakh liya: "${saved.text}". Jab bhi zaroorat hogi, main tumhe iski yaad dilata rahunga!`
+              : `Got it, I'll remember that: "${saved.text}". I'll keep pushing you toward it!`)
+          : (hi ? `Batao kya yaad rakhna hai?` : `Tell me what you'd like me to remember.`);
+      }
+      // 3. Music Control (Play / Stop Meditation Music)
+      else if (/(music|gaana|song|sound|dhun|audio)/i.test(lower)) {
+        if (/(stop|band|off|rok|pause|close)/i.test(lower)) {
+          toggleMeditationMusic(false);
+          reply = hi ? `Thik hai ${userName}, meditation music band kar diya hai.` : `Stopped the meditation music.`;
+        } else {
+          toggleMeditationMusic(true);
+          reply = hi
+            ? `Shaant 432Hz meditation music chala diya hai ${userName}. Aankhein band karke ek gehri saans lo.`
+            : `Playing calm 432Hz meditation music. Close your eyes and take one deep breath.`;
+        }
+      }
+      // 4. Write in Notes ("note me ye likho...", "notes mein add karo...")
       else if (/\b(note|notes)\b/i.test(lower) && /(likh|write|add|save|likhna|dal|daal|banao|create)/i.test(lower)) {
         let body = q
           .replace(/^.*?\b(?:note|notes)\s*(?:me|mein|main|in|pe|par)?\s*(?:ye|yeh)?\s*(?:likho|likh\s*do|likhna|write|add|save|karo|daal\s*do)?\s*[:,-]?\s*/i, '')
@@ -2925,9 +3143,11 @@
         state.notes.unshift(newNote);
         state.activeNoteId = newNote.id;
         saveState(); render();
-        reply = hi ? `Note mein likh kar save kar diya hai: "${title}".` : `Saved to Notes: "${title}".`;
+        reply = hi
+          ? `Done! Note mein save kar diya hai: "${title}".`
+          : `Saved that to your Notes: "${title}".`;
       }
-      // 3. Fill up Money (Client Pay / Income OR Kharcha) by Voice
+      // 5. Fill up Money (Client Pay / Income OR Kharcha) by Voice
       else if (/(\d[\d,]*(?:\.\d+)?)/.test(lower) && /(pay|paid|rupaye|rupees|rs|₹|kharch|kharcha|spend|spent|kamai|income|client|mila|aaya|diya|fill|earn|earned|received)/i.test(lower)) {
         const amtMatch = lower.match(/(\d[\d,]*(?:\.\d+)?)/);
         const amount = Number((amtMatch?.[1] || '0').replace(/,/g, ''));
@@ -2935,7 +3155,7 @@
         let desc = isIncome ? 'Client payment' : 'Expense';
         if (isIncome && /client/i.test(lower)) {
           const cm = q.match(/([A-Za-z0-9_]+)\s+client|client\s+([A-Za-z0-9_]+)/i);
-          desc = (cm && (cm[1] || cm[2]) && !/^(is|ne|ka|ko|ne)$/i.test(cm[1] || cm[2])) ? `Client ${(cm[1] || cm[2])}` : 'Client payment';
+          desc = (cm && (cm[1] || cm[2]) && !/^(is|ne|ka|ko|ye|woh)$/i.test(cm[1] || cm[2])) ? `Client ${(cm[1] || cm[2])}` : 'Client payment';
         } else {
           const cleaned = q.replace(/(\d[\d,]*(?:\.\d+)?)/g, '')
             .replace(/\b(aaj|mujhe|ne|itna|pay|kiya|hai|tum|usme|fill|up|kar|dena|rupaye|rupees|rs|kharch|kharcha|hue|hua|mein|me|add|karo|paisa|paise|spent|earned|for|on|pe|par)\b/gi, ' ')
@@ -2954,24 +3174,61 @@
         });
         selectedMonth = today.slice(0, 7);
         saveState(); render();
+        const freshM = getMonthStats(thisMonthISO());
         reply = hi
-          ? `${formatMoney(amount)} ${desc} (${isIncome ? 'Kamai' : 'Kharcha'}) aaj ki date mein fill kar diya hai.`
-          : `Added ${formatMoney(amount)} for ${desc} as ${isIncome ? 'income' : 'expense'} today.`;
+          ? `Badhiya! ${formatMoney(amount)} ${desc} (${isIncome ? 'Kamai' : 'Kharcha'}) aaj ke hisab mein fill kar diya hai. Is mahine total kamai ${formatMoney(freshM.earnedMonth)} ho gayi hai.`
+          : `Logged ${formatMoney(amount)} for ${desc} as ${isIncome ? 'income' : 'expense'} today. Monthly income is now ${formatMoney(freshM.earnedMonth)}.`;
       }
-      // 4. Tick / Complete a Task ("haan ye maine task complete kar diya hai toh usko tick kar do")
-      else if (/(tick|complete\s+kar|kar\s+diya|ho\s+gaya|mark\s+done|finish)/i.test(lower) && !/(kya-kya|kya\s+kya|kaunse|which|what|batao|list)/i.test(lower)) {
+      // 6. Tick / Complete a Task + Automatic Reminder of Remaining Tasks
+      else if (/(tick|complete\s+kar|complete\s+ho|kar\s+diya|kar\s+liya|ho\s+gaya|hogaya|mark\s+done|finish)/i.test(lower) && !/(kya-kya|kya\s+kya|kaunse|which|what|batao|list|dikhao)/i.test(lower)) {
         const pending = td.list.filter(t => !t.done);
-        const match = findBestPendingTask(pending, lower);
-        if (match) {
-          match.done = true;
-          match.completedAt = nowTime();
+        const doneTasks = td.list.filter(t => t.done);
+        const pendMatch = findBestTaskInList(pending, lower);
+        const doneMatch = findBestTaskInList(doneTasks, lower);
+
+        if (pendMatch.task && pendMatch.score > 0) {
+          pendMatch.task.done = true;
+          pendMatch.task.completedAt = nowTime();
           saveState(); render();
-          reply = hi ? `Tick kar diya: "${match.text}".` : `Ticked "${match.text}" as done.`;
+          const remMsg = buildNextTaskReminder(hi, userName);
+          reply = hi
+            ? `Thik hai ${userName}, "${pendMatch.task.text}" complete tick kar diya hai! Zabardast. ${remMsg}`
+            : `Awesome ${userName}, I marked "${pendMatch.task.text}" as complete! ${remMsg}`;
+        } else if (doneMatch.task && doneMatch.score > 0) {
+          const remMsg = buildNextTaskReminder(hi, userName);
+          reply = hi
+            ? `"${doneMatch.task.text}" toh pehle se complete tick hai ${userName}! ${remMsg}`
+            : `"${doneMatch.task.text}" is already checked off, ${userName}! ${remMsg}`;
+        } else if (pendMatch.keywords.length > 0) {
+          // User named a specific activity (e.g. "workout") that wasn't on the list yet -> log it as completed today!
+          const label = pendMatch.keywords
+            .slice(0, 4)
+            .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+            .join(' ');
+          state.todos.unshift({
+            id: uid(), text: label, date: todayISO(), tag: 'Anytime',
+            done: true, createdAt: nowTime(), completedAt: nowTime(), viaVoice: true,
+          });
+          saveState(); render();
+          const remMsg = buildNextTaskReminder(hi, userName);
+          reply = hi
+            ? `Bahut badhiya ${userName}! "${label}" ko aaj ki list mein add karke complete tick kar diya hai. ${remMsg}`
+            : `Nice work ${userName}! Logged and checked off "${label}" for today. ${remMsg}`;
+        } else if (pending.length > 0) {
+          pending[0].done = true;
+          pending[0].completedAt = nowTime();
+          saveState(); render();
+          const remMsg = buildNextTaskReminder(hi, userName);
+          reply = hi
+            ? `Thik hai, "${pending[0].text}" complete tick kar diya hai! ${remMsg}`
+            : `Got it, marked "${pending[0].text}" complete! ${remMsg}`;
         } else {
-          reply = hi ? 'Aaj ke saare tasks pehle se tick hain.' : 'All of today’s tasks are already done.';
+          reply = hi
+            ? `Aaj ke saare tasks pehle se complete hain ${userName}! Ab thoda rest karo ya 5 minute meditation kar lo.`
+            : `Every task for today is already complete, ${userName}! Take a breather.`;
         }
       }
-      // 5. Add Task by Voice ("add task ...", "naya task ...", "task add karo ...")
+      // 7. Add Task by Voice ("add task ...", "naya task ...", "task add karo ...")
       else if (/(add\s+task|new\s+task|task\s+add|remind\s+me|naya\s+task|task\s+jodo)/i.test(lower)) {
         let taskTitle = q
           .replace(/^(please\s+)?(add\s+(a\s+)?task(\s+to)?|new\s+task|task\s+add\s+karo|remind\s+me\s+to|naya\s+task\s*(add\s+karo)?|task\s+jodo)\s*/i, '')
@@ -2983,50 +3240,74 @@
           done: false, createdAt: nowTime(), completedAt: null, viaVoice: true,
         });
         saveState(); render();
-        reply = hi ? `"${cap}" aaj ki To-Do list mein add kar diya.` : `Added "${cap}" to today's To-Do list.`;
+        reply = hi
+          ? `Done! "${cap}" aaj ki To-Do list mein daal diya hai. Waqt aane par yaad dila dunga.`
+          : `Added "${cap}" to today's To-Do list. I'll help keep you on track.`;
       }
-      // 6. Check Today's Tasks ("aaj ka maine kya-kya task kiya hai sirf wo batao")
+      // 8. Check Today's Tasks ("aaj ka maine kya-kya task kiya hai sirf wo batao")
       else if (/(task|todo|to-do|kaam|complete|baaki|pending|baki|kiya\s+hai)/i.test(lower)) {
         const doneList = td.list.filter(t => t.done).map(t => t.text);
         const pendList = td.list.filter(t => !t.done).map(t => t.text);
         const askingOnlyDone = /(kya-kya|kya\s+kya|kiya\s+hai|completed|sirf)/i.test(lower) && !/(baaki|pending|baki)/i.test(lower);
         if (askingOnlyDone) {
           reply = doneList.length
-            ? (hi ? `Aaj aapne yeh tasks complete kiye hain: ${doneList.join(', ')}.` : `Completed today: ${doneList.join(', ')}.`)
-            : (hi ? `Abhi tak aaj koi task complete nahi hua. Pending tasks: ${pendList.join(', ') || 'koi nahi'}.` : `None completed yet today. Pending: ${pendList.join(', ') || 'none'}.`);
+            ? (hi
+                ? `Aaj tumne yeh tasks complete kiye hain: ${doneList.join(', ')}. ${pendList.length ? `Aur abhi "${pendList[0]}" baaki hai.` : 'Sab done hai!'}`
+                : `Completed today: ${doneList.join(', ')}. ${pendList.length ? `Next up: "${pendList[0]}".` : 'All done!'}`)
+            : (hi
+                ? `Abhi tak aaj koi task complete nahi hua ${userName}. Chalo "${pendList[0] || 'pehla task'}" se shuru karte hain!`
+                : `No tasks completed yet today. Pending: ${pendList.join(', ') || 'none'}.`);
         } else {
           reply = hi
-            ? `${doneList.length ? 'Complete: ' + doneList.join(', ') + '. ' : ''}${pendList.length ? 'Baaki: ' + pendList.join(', ') + '.' : 'Sab tasks complete hain!'}`
-            : `${doneList.length ? 'Done: ' + doneList.join(', ') + '. ' : ''}${pendList.length ? 'Pending: ' + pendList.join(', ') + '.' : 'All tasks done!'}`;
+            ? `${doneList.length ? 'Done: ' + doneList.join(', ') + '. ' : ''}${pendList.length ? 'Abhi baaki hain: ' + pendList.join(', ') + '. Pehle "' + pendList[0] + '" kar lo.' : 'Sab tasks complete hain yaar, shabash!'}`
+            : `${doneList.length ? 'Done: ' + doneList.join(', ') + '. ' : ''}${pendList.length ? 'Remaining: ' + pendList.join(', ') + '. Start with "' + pendList[0] + '".' : 'All tasks complete, great job!'}`;
         }
       }
-      // 7. Meditation / Deep Breath Stats & Why
+      // 9. Meditation / Deep Breath Stats & Why
       else if (/(meditat|breath|saans|dhyan|calm|kyu|kyun|why)/i.test(lower)) {
         reply = hi
-          ? `Aaj ${st.medMin}m Meditation aur ${st.breathMin}m Deep Breath hua hai (mahine mein ${ms.medMin + ms.breathMin}m, ${streak}D streak). Isse stress kam hota hai aur focus sharp banta hai.`
-          : `Today: ${st.medMin}m Meditation and ${st.breathMin}m Deep Breath (${ms.medMin + ms.breathMin}m this month, ${streak}D streak). It lowers stress and sharpens focus.`;
+          ? `Aaj ${st.medMin}m Meditation aur ${st.breathMin}m Deep Breath hua hai, aur tumhara ${streak} din ka streak chal raha hai. Yaar, roz thoda dhyan dene se dimaag shaant rehta hai aur kaam mein double focus aata hai.`
+          : `Today: ${st.medMin}m Meditation and ${st.breathMin}m Deep Breath (${ms.medMin + ms.breathMin}m this month, ${streak}D streak). Just a few calm minutes clears mental fog and doubles focus.`;
       }
-      // 8. Motivation
-      else if (/(motivat|inspire|energy|down|tired|thak|himmat|boost)/i.test(lower)) {
+      // 10. Real Friend & Mentor Motivation / Feeling Down / Advice
+      else if (/(motivat|inspire|energy|down|tired|thak|himmat|boost|bore|stress|udaas|low|guide|advice|salah|madad|help)/i.test(lower)) {
+        const mem = pickContextMemory(lower);
+        const nextTask = td.list.find(t => !t.done)?.text;
+        const memLineHi = mem ? ` Aur bhoolna mat — "${mem.text}".` : '';
+        const memLineEn = mem ? ` Remember your focus: "${mem.text}".` : '';
         reply = hi
-          ? `Bhavesh, aaj aapne ${td.done} tasks aur ${st.totalMin}m mind-work kiya hai. Ek gehri saans lo aur agla ek task abhi shuru karo — momentum apne aap banega.`
-          : `You already finished ${td.done} tasks and ${st.totalMin}m of focus today. Take one deep breath and knock out the next task right now.`;
+          ? `Sun ${userName}, har din ek jaisa fast nahi hota, aur wo bilkul normal hai. Aaj tumne pehle hi ${td.done} tasks aur ${st.totalMin} minute focus kiya hai.${memLineHi} Sirf 5 minute ka ek chhota step le${nextTask ? ` — "${nextTask}" shuru kar` : ' — ek gehri saans le'}, main tere saath hoon!`
+          : `Hey ${userName}, slow days happen and that's completely okay. You already got ${td.done} tasks and ${st.totalMin}m of focus done today.${memLineEn} Just take one small 5-minute step${nextTask ? ` on "${nextTask}"` : ''} — I've got your back.`;
       }
-      // 9. Money Query
+      // 11. Money Query
       else if (/(money|kharcha|spend|spent|earn|income|kamai|paisa|paise|budget)/i.test(lower)) {
+        const net = m.earnedMonth - m.spentMonth;
         reply = hi
-          ? `Aaj kharcha ${formatMoney(m.spentToday)}. Is mahine kamai ${formatMoney(m.earnedMonth)} aur kharcha ${formatMoney(m.spentMonth)} hai.`
-          : `Spent ${formatMoney(m.spentToday)} today. This month: earned ${formatMoney(m.earnedMonth)}, spent ${formatMoney(m.spentMonth)}.`;
+          ? `Aaj kharcha ${formatMoney(m.spentToday)} hua hai. Is mahine total kamai ${formatMoney(m.earnedMonth)} aur kharcha ${formatMoney(m.spentMonth)} hai — net bachat ${formatMoney(net)}.`
+          : `Spent ${formatMoney(m.spentToday)} today. This month: earned ${formatMoney(m.earnedMonth)}, spent ${formatMoney(m.spentMonth)} (net ${formatMoney(net)}).`;
       }
-      // 10. "What should I do today?"
-      else {
+      // 12. Friendly Greeting / Casual Check-in
+      else if (/^(hi|hello|hey|namaste|haan|hlo|kaisa|kaise|bhai|yaar|dost|sun|suno)\b/i.test(lower) && q.split(/\s+/).length <= 6) {
         const nextTask = td.list.find(t => !t.done)?.text;
         reply = hi
-          ? (nextTask ? `Abhi "${nextTask}" complete karein, phir 5 minute Deep Breath lein.` : `Aaj ke saare tasks done hain! 5 minute meditation aur aaj ka kharcha check kar lein.`)
-          : (nextTask ? `Start with "${nextTask}", then take 5 minutes for Deep Breath.` : `All tasks are done today! Great job.`);
+          ? `Haan ${userName}, main bilkul badiya hoon aur yahin hoon! ${nextTask ? `Aaj "${nextTask}" baaki hai, shuru karein ya kuch update dena hai?` : `Aaj ka din solid chal raha hai — batao kya plan hai?`}`
+          : `Hey ${userName}, I'm right here! ${nextTask ? `"${nextTask}" is still waiting today — ready to tackle it or got an update?` : `How's your day going?`}`;
+      }
+      // 13. General "What should I do today?" / Open Guide
+      else {
+        const nextTask = td.list.find(t => !t.done)?.text;
+        const mem = pickContextMemory(lower);
+        reply = hi
+          ? (nextTask
+              ? `Abhi sabse sahi yeh rahega ki "${nextTask}" complete kar lo${mem ? ` (yaad hai na: ${mem.text})` : ''}. Uske baad 5 minute Deep Breath lena.`
+              : `Aaj ke saare tasks done hain ${userName}! 5 minute meditation kar lo aur shaam ko apna kharcha log kar lena.`)
+          : (nextTask
+              ? `Best next move: finish "${nextTask}"${mem ? ` (keeping in mind: ${mem.text})` : ''}, then take 5 minutes for Deep Breath.`
+              : `All tasks are done today, ${userName}! Enjoy 5 minutes of calm meditation.`);
       }
 
       companionLastReply = reply;
+      pushCompanionHistory('ai', reply);
       updateCompanionMicUI();
       if (shouldSpeak) speakText(reply, speakLang);
     }
