@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bhavesh-os-v14';
+const CACHE_NAME = 'bhavesh-os-v15';
 const ASSETS = [
   './',
   './index.html',
