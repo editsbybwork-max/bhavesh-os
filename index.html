@@ -749,6 +749,7 @@
       <div id="topbar-left"></div>
       <div class="topbar-actions">
         <button id="live-timer-pill" class="live-pill" style="display:none" onclick="navigate('focus')"></button>
+        <button id="voice-assistant-btn" class="icon-btn" title="Voice Assistant (Hindi / English)" aria-label="Voice Assistant"></button>
         <button id="theme-toggle-btn" class="icon-btn" title="Switch Light / Dark" aria-label="Toggle theme"></button>
         <button id="settings-top-btn" class="icon-btn" title="Settings" aria-label="Settings"></button>
       </div>
@@ -905,6 +906,15 @@
     let voiceListening = false;
     let voiceInterim = '';
     let activeRecognition = null;
+
+    let companionOpen = false;
+    let companionLang = 'hi-IN'; // 'hi-IN' (Hindi / Hinglish) | 'en-IN' (English)
+    let companionListening = false;
+    let companionSpeaking = false;
+    let companionMessages = [];
+    let medMusicPlaying = false;
+    let medMusicNodes = null;
+    let medMusicBowlTimer = null;
 
     let selectedMonth = thisMonthISO();
     let selectedFocusMonth = thisMonthISO();
@@ -1189,6 +1199,13 @@
         livePill.style.display = 'none';
       }
 
+      const voiceTopBtn = document.getElementById('voice-assistant-btn');
+      if (voiceTopBtn) {
+        voiceTopBtn.innerHTML = ICONS.mic;
+        voiceTopBtn.classList.toggle('active', companionOpen || medMusicPlaying);
+        voiceTopBtn.onclick = () => openVoiceCompanion();
+      }
+
       const themeBtn = document.getElementById('theme-toggle-btn');
       themeBtn.innerHTML = state.prefs.theme === 'dark' ? ICONS.sun : ICONS.moon;
       themeBtn.onclick = () => {
@@ -1303,13 +1320,13 @@
 
       return `
         <div class="view-enter">
-          <!-- Dark Featured Quick-Action Banner (matching reference hero) -->
-          <section class="hero-dark-banner" onclick="navigate('todo');setTimeout(startVoiceTask,120)">
+          <!-- Dark Featured Voice Companion Banner -->
+          <section class="hero-dark-banner" onclick="openVoiceCompanion()">
             <div class="hero-dark-left">
-              <div class="hero-bolt">${ICONS.bolt}</div>
+              <div class="hero-bolt">${ICONS.mic}</div>
               <div style="min-width:0">
-                <div class="hero-dark-title">Voice add task</div>
-                <div class="hero-dark-sub tabular">${td.done}/${td.total} tasks today · ${todayLabel().split(',')[0]}</div>
+                <div class="hero-dark-title">Talk to Bhavesh AI</div>
+                <div class="hero-dark-sub tabular">Hindi &amp; English · Tasks, Meditation &amp; Music</div>
               </div>
             </div>
             <div class="hero-circle-cta">${ICONS.chevron}</div>
@@ -2130,6 +2147,7 @@
           </div>
           <div class="row-gap" style="justify-content:center">
             <button class="btn btn-green" onclick="toggleStudioTicker('meditation')">${running ? ICONS.pause + '<span>Pause</span>' : ICONS.play + '<span>Begin meditation</span>'}</button>
+            <button class="btn ${medMusicPlaying ? 'btn-primary' : 'btn-secondary'}" onclick="toggleMeditationMusic()">${medMusicPlaying ? ICONS.volume : ICONS.mute}<span>${medMusicPlaying ? 'Music Playing' : 'Play Music'}</span></button>
             <button class="btn btn-secondary" onclick="resetStudioTicker('meditation')">${ICONS.reset}<span>Reset</span></button>
             ${m.remainingSec < total ? `<button class="btn btn-secondary" onclick="completeStudioSession('meditation', true)">Log</button>` : ''}
           </div>
@@ -2241,7 +2259,7 @@
               ${deferredInstallPrompt
                 ? `<button class="btn btn-primary btn-sm" onclick="triggerInstallApp()">${ICONS.download}<span>Install App</span></button>`
                 : `<button class="btn btn-secondary btn-sm" onclick="showInstallHelp()">${ICONS.download}<span>Add to Home Screen</span></button>`}
-              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS-v1.7.apk" download="BhaveshOS-v1.7.apk">${ICONS.download}<span>Download Android APK</span></a>
+              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS-v1.8.apk" download="BhaveshOS-v1.8.apk">${ICONS.download}<span>Download Android APK</span></a>
             </div>
           </section>` : ''}
 
@@ -2419,13 +2437,482 @@
     }
     window.onNativeVoiceResult = function(text) {
       voiceListening = false;
+      companionListening = false;
       voiceInterim = '';
+      if (companionOpen) {
+        if (text && text.trim()) {
+          handleCompanionQuery(text.trim(), true);
+        } else {
+          renderVoiceCompanion();
+        }
+        return;
+      }
       if (text && text.trim()) {
         processVoiceCommand(text.trim());
       } else {
         render();
       }
     };
+
+    /* =====================================================================
+       AMBIENT MEDITATION MUSIC ENGINE (432Hz + 528Hz Singing Bowls, 100% Offline)
+       ===================================================================== */
+    function toggleMeditationMusic(forceState) {
+      const target = typeof forceState === 'boolean' ? forceState : !medMusicPlaying;
+      if (target) startMeditationMusic();
+      else stopMeditationMusic();
+      renderChrome();
+      if (currentRoute === 'focus') render();
+      if (companionOpen) renderVoiceCompanion();
+      return medMusicPlaying;
+    }
+
+    function startMeditationMusic() {
+      if (medMusicPlaying) return;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) { toast('Audio not supported'); return; }
+        const ctx = playChime._ctx || (playChime._ctx = new Ctx());
+        if (ctx.state === 'suspended') ctx.resume();
+
+        const master = ctx.createGain();
+        master.gain.setValueAtTime(0.001, ctx.currentTime);
+        master.gain.exponentialRampToValueAtTime(0.085, ctx.currentTime + 1.8);
+        master.connect(ctx.destination);
+
+        // Warm 432Hz + 216Hz + 324Hz (5th) ambient drone
+        const freqs = [144, 216, 324, 432];
+        const oscs = freqs.map((f, idx) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(f, ctx.currentTime);
+          g.gain.setValueAtTime(idx === 0 ? 0.35 : idx === 1 ? 0.28 : 0.14, ctx.currentTime);
+          osc.connect(g);
+          g.connect(master);
+          osc.start();
+          return osc;
+        });
+
+        // Gentle LFO breathing shimmer
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.frequency.setValueAtTime(0.12, ctx.currentTime);
+        lfoGain.gain.setValueAtTime(0.025, ctx.currentTime);
+        lfo.connect(lfoGain);
+        lfoGain.connect(master.gain);
+        lfo.start();
+
+        medMusicNodes = { ctx, master, oscs, lfo };
+        medMusicPlaying = true;
+
+        // Occasional soft 528Hz singing-bowl bell every 9s
+        medMusicBowlTimer = setInterval(() => {
+          if (!medMusicPlaying) return;
+          try {
+            const bowl = ctx.createOscillator();
+            const bg = ctx.createGain();
+            bowl.type = 'sine';
+            bowl.frequency.setValueAtTime(528, ctx.currentTime);
+            bg.gain.setValueAtTime(0.0001, ctx.currentTime);
+            bg.gain.exponentialRampToValueAtTime(0.045, ctx.currentTime + 0.12);
+            bg.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 4.2);
+            bowl.connect(bg);
+            bg.connect(ctx.destination);
+            bowl.start();
+            bowl.stop(ctx.currentTime + 4.3);
+          } catch {}
+        }, 9000);
+
+        toast('Meditation music playing');
+      } catch {
+        toast('Could not start meditation music');
+      }
+    }
+
+    function stopMeditationMusic() {
+      medMusicPlaying = false;
+      if (medMusicBowlTimer) { clearInterval(medMusicBowlTimer); medMusicBowlTimer = null; }
+      if (medMusicNodes) {
+        try {
+          const { ctx, master, oscs, lfo } = medMusicNodes;
+          master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.25);
+          setTimeout(() => {
+            oscs.forEach(o => { try { o.stop(); } catch {} });
+            try { lfo.stop(); } catch {}
+          }, 450);
+        } catch {}
+        medMusicNodes = null;
+      }
+      toast('Meditation music stopped');
+    }
+
+    /* =====================================================================
+       TWO-WAY HINDI & ENGLISH VOICE COMPANION
+       ===================================================================== */
+    function speakText(text, langHint) {
+      const clean = String(text || '').replace(/[•★✓○]/g, '').trim();
+      if (!clean) return;
+      const lang = langHint || companionLang || 'hi-IN';
+      companionSpeaking = true;
+      if (companionOpen) updateCompanionMicUI();
+
+      if (window.AndroidVoice && typeof window.AndroidVoice.speak === 'function') {
+        try {
+          window.AndroidVoice.speak(clean, lang);
+          setTimeout(() => { companionSpeaking = false; if (companionOpen) updateCompanionMicUI(); }, Math.min(8000, Math.max(1800, clean.length * 65)));
+          return;
+        } catch {}
+      }
+      if ('speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(clean);
+          u.lang = lang;
+          u.rate = 0.98;
+          u.pitch = 1.02;
+          u.onend = () => { companionSpeaking = false; if (companionOpen) updateCompanionMicUI(); };
+          u.onerror = () => { companionSpeaking = false; if (companionOpen) updateCompanionMicUI(); };
+          window.speechSynthesis.speak(u);
+          return;
+        } catch {}
+      }
+      companionSpeaking = false;
+    }
+
+    function stopSpeaking() {
+      companionSpeaking = false;
+      if (window.AndroidVoice && typeof window.AndroidVoice.stopSpeaking === 'function') {
+        try { window.AndroidVoice.stopSpeaking(); } catch {}
+      }
+      if ('speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel(); } catch {}
+      }
+      if (companionOpen) updateCompanionMicUI();
+    }
+
+    function openVoiceCompanion() {
+      companionOpen = true;
+      if (companionMessages.length === 0) {
+        const td = getTodoStats(todayISO());
+        const st = getStudioTotals();
+        const hi = companionLang === 'hi-IN';
+        const greetMsg = hi
+          ? `Namaste ${state.profile.name}! Aaj aapke ${td.done}/${td.total} tasks complete hain aur ${st.medMin + st.breathMin} minute meditation/breathing hua hai. Boliye, main kya madad karun?`
+          : `Hey ${state.profile.name}! You have ${td.done}/${td.total} tasks done today and ${st.medMin + st.breathMin} minutes of meditation & breath. How can I help?`;
+        companionMessages.push({ role: 'assistant', text: greetMsg });
+      }
+      renderChrome();
+      renderVoiceCompanion();
+    }
+
+    function closeVoiceCompanion() {
+      companionOpen = false;
+      if (companionListening) stopVoiceTask();
+      stopSpeaking();
+      closeModal();
+      renderChrome();
+    }
+
+    function setCompanionLang(lang) {
+      companionLang = lang;
+      renderVoiceCompanion();
+    }
+
+    function updateCompanionMicUI() {
+      const orb = document.getElementById('comp-mic-btn');
+      const status = document.getElementById('comp-status');
+      if (orb) orb.classList.toggle('listening', companionListening);
+      if (status) {
+        status.textContent = companionListening
+          ? (companionLang === 'hi-IN' ? 'Sun raha hoon… boliye' : 'Listening… speak now')
+          : companionSpeaking
+            ? (companionLang === 'hi-IN' ? 'Bol raha hoon…' : 'Speaking…')
+            : (companionLang === 'hi-IN' ? 'Mic dabakar Hindi ya English mein baat karein' : 'Tap Mic to talk in English or Hindi');
+      }
+    }
+
+    function renderVoiceCompanion() {
+      if (!companionOpen) return;
+      const hi = companionLang === 'hi-IN';
+      const chips = hi
+        ? [
+            ['Aaj ke tasks?', 'Aaj kaunse task complete hain aur kaunse baaki hain?'],
+            ['Kya karna chahiye?', 'Aaj mujhe kya karna chahiye?'],
+            ['Meditation & kyu?', 'Maine kitna meditation kiya hai aur kyu karna chahiye?'],
+            [medMusicPlaying ? 'Music band karo' : 'Meditation music', medMusicPlaying ? 'Meditation music band karo' : 'Meditation music chalao'],
+            ['Motivation do', 'Mujhe aaj ke liye motivation do'],
+          ]
+        : [
+            ['Today tasks?', 'Which tasks are completed and pending today?'],
+            ['What should I do?', 'What should I do today based on my progress?'],
+            ['Meditation & why?', 'How much meditation did I do and why should I meditate?'],
+            [medMusicPlaying ? 'Stop music' : 'Play music', medMusicPlaying ? 'Stop meditation music' : 'Play meditation music'],
+            ['Motivate me', 'Give me motivation for today'],
+          ];
+
+      openModal(`
+        <div class="row-between" style="margin-bottom:12px">
+          <div class="row-gap">
+            <div class="icon-tile" style="width:36px;height:36px;border-radius:12px;background:var(--btn-solid-bg);color:var(--btn-solid-fg)">${ICONS.mic}</div>
+            <div>
+              <div style="font-size:16.5px;font-weight:700;letter-spacing:-0.02em">${esc(state.profile.name)} Voice AI</div>
+              <div id="comp-status" class="small muted">${companionListening ? (hi ? 'Sun raha hoon…' : 'Listening…') : (hi ? 'Hindi & English mein baat karein' : 'Speak in English or Hindi')}</div>
+            </div>
+          </div>
+          <div class="row-gap" style="gap:6px">
+            <button class="btn ${medMusicPlaying ? 'btn-primary' : 'btn-secondary'} btn-xs" onclick="toggleMeditationMusic()">${medMusicPlaying ? ICONS.volume : ICONS.mute}<span>${medMusicPlaying ? 'Music On' : 'Music'}</span></button>
+            <button class="btn btn-secondary btn-xs" onclick="closeVoiceCompanion()">✕</button>
+          </div>
+        </div>
+
+        <div class="row-between" style="margin-bottom:10px">
+          <div class="segmented">
+            <button class="seg-btn ${companionLang==='hi-IN'?'active':''}" style="padding:5px 12px;font-size:12px" onclick="setCompanionLang('hi-IN')">हिंदी / Hinglish</button>
+            <button class="seg-btn ${companionLang==='en-IN'?'active':''}" style="padding:5px 12px;font-size:12px" onclick="setCompanionLang('en-IN')">English</button>
+          </div>
+          ${companionSpeaking ? `<button class="btn btn-danger btn-xs" onclick="stopSpeaking()">Stop voice</button>` : ''}
+        </div>
+
+        <div id="comp-chat" style="max-height:230px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:16px;background:var(--surface-subtle);margin-bottom:12px">
+          ${companionMessages.map(m => `
+            <div style="align-self:${m.role==='user'?'flex-end':'flex-start'};max-width:88%;padding:9px 13px;border-radius:15px;font-size:13.5px;line-height:1.45;background:${m.role==='user'?'var(--btn-solid-bg)':'var(--surface)'};color:${m.role==='user'?'var(--btn-solid-fg)':'var(--text)'};box-shadow:var(--shadow-card);white-space:pre-wrap">${esc(m.text)}</div>`).join('')}
+        </div>
+
+        <div class="pills" style="margin-bottom:12px">
+          ${chips.map(([lbl, q], i) => `<button class="pill" style="font-size:11.5px;padding:5px 10px" onclick="runCompanionChip(${i})">${esc(lbl)}</button>`).join('')}
+        </div>
+
+        <div class="row-gap" style="flex-wrap:nowrap">
+          <button id="comp-mic-btn" class="voice-btn ${companionListening?'listening':''}" style="height:42px;padding:0 16px" onclick="startCompanionVoice()">${ICONS.mic}<span>${companionListening ? 'Listening' : 'Speak'}</span></button>
+          <input id="comp-text-input" class="input" placeholder="${hi ? 'Ya yahan likhein…' : 'Or type here…'}" onkeydown="if(event.key==='Enter')sendCompanionText()" />
+          <button class="btn btn-primary btn-sm" onclick="sendCompanionText()">Send</button>
+        </div>
+      `);
+      setTimeout(() => {
+        const box = document.getElementById('comp-chat');
+        if (box) box.scrollTop = box.scrollHeight;
+      }, 20);
+    }
+
+    function runCompanionChip(idx) {
+      const hi = companionLang === 'hi-IN';
+      const queries = hi
+        ? [
+            'Aaj kaunse task complete hain aur kaunse baaki hain?',
+            'Aaj mujhe kya karna chahiye?',
+            'Maine kitna meditation kiya hai aur kyu karna chahiye?',
+            medMusicPlaying ? 'Meditation music band karo' : 'Meditation music chalao',
+            'Mujhe aaj ke liye motivation do',
+          ]
+        : [
+            'Which tasks are completed and pending today?',
+            'What should I do today based on my progress?',
+            'How much meditation did I do and why should I meditate?',
+            medMusicPlaying ? 'Stop meditation music' : 'Play meditation music',
+            'Give me motivation for today',
+          ];
+      if (queries[idx]) handleCompanionQuery(queries[idx], true);
+    }
+
+    function sendCompanionText() {
+      const inp = document.getElementById('comp-text-input');
+      const val = inp?.value.trim();
+      if (!val) return;
+      handleCompanionQuery(val, true);
+    }
+
+    function startCompanionVoice() {
+      stopSpeaking();
+      if (companionListening) { stopVoiceTask(); return; }
+      if (window.AndroidVoice && typeof window.AndroidVoice.startVoice === 'function') {
+        companionListening = true;
+        updateCompanionMicUI();
+        if (typeof window.AndroidVoice.startVoiceWithLang === 'function') {
+          window.AndroidVoice.startVoiceWithLang(companionLang);
+        } else {
+          window.AndroidVoice.startVoice();
+        }
+        return;
+      }
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        toast('Use Chrome / Safari / APK for microphone');
+        return;
+      }
+      stopVoiceTask();
+      const rec = new SR();
+      rec.lang = companionLang;
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      activeRecognition = rec;
+      companionListening = true;
+      updateCompanionMicUI();
+      rec.onresult = (e) => {
+        const spoken = e.results?.[0]?.[0]?.transcript || '';
+        companionListening = false;
+        activeRecognition = null;
+        if (spoken.trim()) handleCompanionQuery(spoken.trim(), true);
+        else updateCompanionMicUI();
+      };
+      rec.onerror = () => {
+        companionListening = false;
+        activeRecognition = null;
+        updateCompanionMicUI();
+        toast('Could not hear clearly');
+      };
+      rec.onend = () => {
+        companionListening = false;
+        activeRecognition = null;
+        updateCompanionMicUI();
+      };
+      try { rec.start(); } catch { companionListening = false; updateCompanionMicUI(); }
+    }
+
+    function detectHindiIntent(q) {
+      if (companionLang === 'hi-IN') return true;
+      return /[\u0900-\u097F]|\b(aaj|kal|kya|kyu|kyun|karna|chahiye|kaunse|baki|baaki|kitna|chalao|band|karo|mujhe|mera|meri|mere|kharcha|kamai|shuru|bolo|batao)\b/i.test(q);
+    }
+
+    function handleCompanionQuery(rawText, shouldSpeak) {
+      const q = rawText.trim();
+      companionMessages.push({ role: 'user', text: q });
+      const lower = q.toLowerCase();
+      const hi = detectHindiIntent(q);
+      const td = getTodoStats(todayISO());
+      const st = getStudioTotals();
+      const ms = getStudioMonthStats(thisMonthISO());
+      const m = getMonthStats(thisMonthISO());
+      const streak = getStudioStreak();
+
+      let reply = '';
+      let speakLang = /[\u0900-\u097F]/.test(q) ? 'hi-IN' : companionLang;
+
+      // 1. Music Control (Play / Stop Meditation Music)
+      if (/(music|gaana|song|sound|dhun|audio)/i.test(lower)) {
+        if (/(stop|band|off|rok|pause|close)/i.test(lower)) {
+          toggleMeditationMusic(false);
+          reply = hi
+            ? 'Theek hai Bhavesh, meditation music band kar diya hai.'
+            : 'Okay, I stopped the meditation music.';
+        } else {
+          toggleMeditationMusic(true);
+          reply = hi
+            ? '432 Hz aur 528 Hz ka shaant meditation music chal raha hai. Gehri saans lein aur relax karein.'
+            : 'Playing calm 432 Hz & 528 Hz ambient meditation music. Take a slow breath and relax.';
+        }
+      }
+      // 2. Add Task by Voice ("add task ...", "task add karo ...", "remind me to ...")
+      else if (/(add\s+task|new\s+task|task\s+add|remind\s+me|jodo|likho|naya\s+task)/i.test(lower)) {
+        let taskTitle = q
+          .replace(/^(please\s+)?(add\s+(a\s+)?task(\s+to)?|new\s+task|task\s+add\s+karo|remind\s+me\s+to|naya\s+task\s*(add\s+karo)?|jodo|likho)\s*/i, '')
+          .trim();
+        if (!taskTitle) taskTitle = q;
+        const cap = taskTitle.charAt(0).toUpperCase() + taskTitle.slice(1);
+        state.todos.unshift({
+          id: uid(), text: cap, date: todayISO(), tag: 'Anytime',
+          done: false, createdAt: nowTime(), completedAt: null, viaVoice: true,
+        });
+        saveState();
+        render();
+        reply = hi
+          ? `Done! "${cap}" ko aaj ki To-Do list mein add kar diya hai.`
+          : `Added "${cap}" to today's To-Do list.`;
+      }
+      // 3. Complete a Task ("complete ...", "done ...", "finish ...")
+      else if (/(mark|complete|done|ho\s+gaya)/i.test(lower) && !/(kaunse|which|what|status|kitne|how\s+many|\?)/i.test(lower)) {
+        const pending = td.list.filter(t => !t.done);
+        const match = pending.find(t => lower.includes(t.text.toLowerCase().slice(0, 12))) || pending[0];
+        if (match) {
+          match.done = true;
+          match.completedAt = nowTime();
+          saveState();
+          render();
+          reply = hi
+            ? `Shabaash! "${match.text}" ko complete mark kar diya hai.`
+            : `Marked "${match.text}" as completed!`;
+        } else {
+          reply = hi
+            ? 'Aaj ke saare tasks pehle se hi complete hain!'
+            : 'All of today’s tasks are already completed!';
+        }
+      }
+      // 4. Check Today's Tasks (Completed + Pending)
+      else if (/(task|todo|to-do|kaam|complete|baaki|pending|baki)/i.test(lower)) {
+        const doneList = td.list.filter(t => t.done).map(t => t.text);
+        const pendList = td.list.filter(t => !t.done).map(t => t.text);
+        if (hi) {
+          const dStr = doneList.length ? `Complete tasks (${doneList.length}): ${doneList.join(', ')}.` : 'Abhi tak koi task complete nahi hua hai.';
+          const pStr = pendList.length ? `Baaki tasks (${pendList.length}): ${pendList.join(', ')}.` : 'Koi task baaki nahi hai, sab done!';
+          reply = `${dStr}\n${pStr}`;
+        } else {
+          const dStr = doneList.length ? `Completed (${doneList.length}): ${doneList.join(', ')}.` : 'No tasks completed yet today.';
+          const pStr = pendList.length ? `Pending (${pendList.length}): ${pendList.join(', ')}.` : 'Zero pending tasks — all done!';
+          reply = `${dStr}\n${pStr}`;
+        }
+      }
+      // 5. Meditation / Deep Breath Stats & Why ("kitna meditation", "kyu karna chahiye")
+      else if (/(meditat|breath|saans|dhyan|calm|kyu|kyun|why)/i.test(lower)) {
+        if (hi) {
+          reply = `Aaj aapne ${st.medMin} minute Meditation aur ${st.breathMin} minute Deep Breath kiya hai (is mahine total ${ms.medMin + ms.breathMin} minute, ${streak} din ka streak).\n\nKyu zaroori hai: Sirf 5–10 minute meditation aur deep breathing se cortisol (stress) kam hota hai, overthinking rukti hai, aur focus 2x sharp hota hai. Chahein to main abhi meditation music chala sakta hoon!`;
+        } else {
+          reply = `Today you logged ${st.medMin}m Meditation and ${st.breathMin}m Deep Breath (${ms.medMin + ms.breathMin}m this month, ${streak}D streak).\n\nWhy it matters: Even 5–10 minutes lowers stress hormones, clears mental noise, and sharpens your focus before deep work. Say "Play meditation music" anytime!`;
+        }
+      }
+      // 6. Motivation
+      else if (/(motivat|inspire|energy|down|tired|thak|himmat|boost)/i.test(lower)) {
+        const quotesHi = [
+          `Bhavesh, bade results ek din mein nahi aate — par roz ke 25 minute focus aur 5 minute meditation aapko 99% logon se aage le jaate hain. Aaj aapne ${td.done} tasks aur ${st.totalMin} minute mind-work kiya hai. Bas agla ek chhota step uthao!`,
+          `Discipline mood ka wait nahi karta. Ek gehri saans lo, apna sabse zaroori task chuno, aur agle 15 minute bina distraction kaam karo — momentum apne aap ban jayega!`,
+        ];
+        const quotesEn = [
+          `Bhavesh, small daily wins compound fast. You've already logged ${td.done} tasks and ${st.totalMin}m of mind & focus today. Pick one priority and give it 20 calm, uninterrupted minutes.`,
+          `Don't wait for motivation — create it with one focused action. Take one deep breath and start your next task right now.`,
+        ];
+        const pool = hi ? quotesHi : quotesEn;
+        reply = pool[Math.floor(Math.random() * pool.length)];
+      }
+      // 7. Money query
+      else if (/(money|kharcha|spend|spent|earn|income|kamai|paisa|paise|budget)/i.test(lower)) {
+        reply = hi
+          ? `Aaj aapne ${formatMoney(m.spentToday)} kharch kiye hain. Is mahine total kamai ${formatMoney(m.earnedMonth)} aur kharcha ${formatMoney(m.spentMonth)} hai (Net saved: ${formatMoney(m.netMonth)}).`
+          : `Today you spent ${formatMoney(m.spentToday)}. This month you earned ${formatMoney(m.earnedMonth)} and spent ${formatMoney(m.spentMonth)} (Net: ${formatMoney(m.netMonth)}).`;
+      }
+      // 8. "What should I do today?" ("aaj mujhe kya karna chahiye?")
+      else {
+        const nextTask = td.list.find(t => !t.done)?.text;
+        if (hi) {
+          const parts = [];
+          parts.push(`Aaj ka aapka plan, ${state.profile.name}:`);
+          parts.push(nextTask
+            ? `1. Sabse pehle "${nextTask}" complete karein (${td.list.filter(t=>!t.done).length} tasks baaki hain).`
+            : `1. Aaj ke saare tasks done hain — koi naya goal Note mein likh sakte hain.`);
+          parts.push(st.medMin + st.breathMin < 5
+            ? `2. Abhi ${st.medMin + st.breathMin}m calm practice hui hai — 5 minute Deep Breath ya Meditation karein taaki dimaag fresh rahe.`
+            : `2. Badhiya! Aapne ${st.medMin + st.breathMin}m meditation/breathing kar li hai.`);
+          parts.push(m.spentToday === 0
+            ? `3. Din khatam hone se pehle Money tab mein aaj ka kharcha/kamai zaroor log karein.`
+            : `3. Aaj ka kharcha (${formatMoney(m.spentToday)}) logged hai — keep tracking!`);
+          reply = parts.join('\n');
+        } else {
+          const parts = [`Here is your plan for today, ${state.profile.name}:`];
+          parts.push(nextTask
+            ? `1. Start with your next pending task: "${nextTask}".`
+            : `1. All today's tasks are complete — great momentum!`);
+          parts.push(st.medMin + st.breathMin < 5
+            ? `2. Take 5 minutes for Deep Breath or Meditation to reset your focus.`
+            : `2. Nice — you already completed ${st.medMin + st.breathMin}m of calm practice today.`);
+          parts.push(`3. Month net balance is ${formatMoney(m.netMonth)} (spent ${formatMoney(m.spentToday)} today).`);
+          reply = parts.join('\n');
+        }
+      }
+
+      companionMessages.push({ role: 'assistant', text: reply });
+      if (companionMessages.length > 24) companionMessages = companionMessages.slice(-24);
+      renderVoiceCompanion();
+      if (shouldSpeak) speakText(reply, speakLang);
+    }
+
     function startVoiceTask() {
       if (window.AndroidVoice && typeof window.AndroidVoice.startVoice === 'function') {
         voiceListening = true;
