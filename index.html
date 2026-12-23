@@ -54,40 +54,47 @@
       --danger: #d70015;
       --danger-soft: rgba(215, 0, 21, 0.09);
 
-      --bg: #f5f5f7;
+      --bg: #f6f6f4;
       --surface: #ffffff;
       --surface-elevated: #ffffff;
-      --surface-subtle: rgba(120, 120, 128, 0.075);
-      --surface-hover: rgba(120, 120, 128, 0.12);
-      --glass: rgba(255, 255, 255, 0.80);
-      --glass-strong: rgba(255, 255, 255, 0.90);
-      --border: rgba(60, 60, 67, 0.085);
-      --border-strong: rgba(60, 60, 67, 0.15);
-      --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-      --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.025), 0 8px 24px rgba(0, 0, 0, 0.036);
-      --shadow-float: 0 10px 36px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.05);
-      --shadow-btn: 0 2px 10px var(--accent-ring);
+      --surface-subtle: rgba(120, 120, 128, 0.068);
+      --surface-hover: rgba(120, 120, 128, 0.11);
+      --glass: rgba(246, 246, 244, 0.84);
+      --glass-strong: rgba(255, 255, 255, 0.92);
+      --border: rgba(0, 0, 0, 0.045);
+      --border-strong: rgba(0, 0, 0, 0.10);
+      --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.02), 0 10px 28px rgba(0, 0, 0, 0.036);
+      --shadow-float: 0 10px 34px rgba(0, 0, 0, 0.09), 0 1px 4px rgba(0, 0, 0, 0.04);
+      --shadow-btn: 0 4px 14px rgba(17, 17, 19, 0.14);
 
-      --text: #1d1d1f;
+      --btn-solid-bg: #111113;
+      --btn-solid-fg: #ffffff;
+
+      --text: #161618;
       --text-secondary: #515154;
-      --text-muted: #76767a;
+      --text-muted: #8a8a8e;
       --text-on-accent: #ffffff;
       color-scheme: light;
     }
 
     html[data-theme="dark"] {
-      --bg: #08080a;
-      --surface: #131316;
+      --bg: #0a0a0c;
+      --surface: #151518;
       --surface-elevated: #1c1c20;
       --surface-subtle: rgba(255, 255, 255, 0.068);
       --surface-hover: rgba(255, 255, 255, 0.11);
-      --glass: rgba(22, 22, 26, 0.82);
-      --glass-strong: rgba(28, 28, 32, 0.92);
-      --border: rgba(255, 255, 255, 0.085);
-      --border-strong: rgba(255, 255, 255, 0.16);
-      --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.055);
-      --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 28px rgba(0, 0, 0, 0.34);
+      --glass: rgba(10, 10, 12, 0.84);
+      --glass-strong: rgba(24, 24, 28, 0.92);
+      --border: rgba(255, 255, 255, 0.065);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+      --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.35), 0 12px 28px rgba(0, 0, 0, 0.32);
       --shadow-float: 0 16px 46px rgba(0, 0, 0, 0.58), 0 1px 0 rgba(255, 255, 255, 0.06);
+      --shadow-btn: 0 4px 14px rgba(0, 0, 0, 0.35);
+
+      --btn-solid-bg: #f5f5f7;
+      --btn-solid-fg: #111113;
 
       --green: #30d158;
       --green-soft: rgba(48, 209, 88, 0.14);
@@ -142,15 +149,7 @@
     }
     body {
       position: relative;
-      line-height: 1.5;
-    }
-    /* Non-fixed ambient top glow (eliminates fixed-background GPU repaint flicker) */
-    body::before {
-      content: "";
-      position: absolute; top: 0; left: 0; right: 0; height: 360px;
-      background: radial-gradient(760px 320px at 50% -110px, var(--accent-soft), transparent 72%);
-      pointer-events: none;
-      z-index: 0;
+      line-height: 1.48;
     }
     button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
     button { cursor: pointer; border: none; background: none; padding: 0; }
@@ -159,7 +158,7 @@
 
     svg.ico {
       width: 18px; height: 18px;
-      stroke: currentColor; stroke-width: 1.8;
+      stroke: currentColor; stroke-width: 1.85;
       stroke-linecap: round; stroke-linejoin: round;
       fill: none; flex-shrink: 0;
     }
@@ -170,50 +169,59 @@
     ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
 
     /* =====================================================================
-       CHROME: FROSTED TOP BAR & FLOATING DOCK (MOBILE SAFE)
+       CHROME: MINIMALIST HEADER & FLOATING GLASS DOCK
        ===================================================================== */
     .topbar {
       position: sticky; top: 0; z-index: 40;
       background: var(--glass);
       backdrop-filter: saturate(180%) blur(20px);
       -webkit-backdrop-filter: saturate(180%) blur(20px);
-      border-bottom: 1px solid var(--border);
     }
     .topbar-inner {
-      max-width: 940px; margin: 0 auto; height: 56px; padding: 0 18px;
+      max-width: 820px; margin: 0 auto; height: 64px; padding: 0 20px;
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
     }
-    .brand {
-      display: flex; align-items: center; gap: 9px;
-      font-weight: 650; font-size: 15.5px; letter-spacing: -0.02em; cursor: pointer; min-width: 0;
+    .profile-head {
+      display: flex; align-items: center; gap: 11px; cursor: pointer; min-width: 0;
     }
-    .brand-mark {
-      width: 28px; height: 28px; border-radius: 9px;
-      background: var(--accent); color: var(--text-on-accent);
+    .avatar-circle {
+      width: 38px; height: 38px; border-radius: 50%;
+      background: var(--btn-solid-bg); color: var(--btn-solid-fg);
       display: grid; place-items: center;
-      box-shadow: 0 2px 8px var(--accent-ring);
-      font-weight: 700; font-size: 13px; flex-shrink: 0;
+      font-weight: 700; font-size: 14px; flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
     }
-    .topbar-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .welcome-sub {
+      font-size: 11.5px; color: var(--text-muted); line-height: 1.15; font-weight: 500;
+    }
+    .welcome-name {
+      font-size: 16.5px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     .icon-btn {
-      width: 36px; height: 36px; border-radius: var(--r-pill);
+      width: 38px; height: 38px; border-radius: var(--r-pill);
       display: inline-flex; align-items: center; justify-content: center;
-      color: var(--text-secondary); background: transparent;
-      transition: background-color 0.16s, color 0.16s, transform 0.14s var(--ease-spring);
+      color: var(--text); background: var(--surface);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.045);
+      border: 1px solid var(--border);
+      transition: background-color 0.16s, transform 0.14s var(--ease-spring);
     }
-    .icon-btn:hover { background: var(--surface-subtle); color: var(--text); }
+    .icon-btn:hover { background: var(--surface-subtle); }
     .icon-btn:active { transform: scale(0.92); }
-    .icon-btn.active { background: var(--accent-soft); color: var(--accent); }
+    .icon-btn.active { background: var(--btn-solid-bg); color: var(--btn-solid-fg); border-color: transparent; }
 
     .live-pill {
       display: inline-flex; align-items: center; gap: 6px;
-      height: 30px; padding: 0 11px; border-radius: var(--r-pill);
-      background: var(--accent-soft); color: var(--accent);
+      height: 32px; padding: 0 12px; border-radius: var(--r-pill);
+      background: var(--surface); color: var(--text);
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
       font-size: 12px; font-weight: 600;
     }
     .live-dot {
       width: 7px; height: 7px; border-radius: 50%;
-      background: var(--accent);
+      background: var(--green);
       animation: pulseDot 1.8s ease-in-out infinite;
     }
     @keyframes pulseDot {
@@ -223,23 +231,25 @@
 
     .back-btn {
       display: inline-flex; align-items: center; gap: 4px;
-      height: 32px; padding: 0 12px 0 8px; border-radius: var(--r-pill);
-      background: var(--surface-subtle); color: var(--text);
-      font-size: 13px; font-weight: 550;
+      height: 36px; padding: 0 14px 0 10px; border-radius: var(--r-pill);
+      background: var(--surface); color: var(--text);
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+      font-size: 13px; font-weight: 600;
     }
-    .back-btn:hover { background: var(--surface-hover); }
+    .back-btn:hover { background: var(--surface-subtle); }
 
     main.app-shell {
       position: relative; z-index: 1;
-      max-width: 940px; margin: 0 auto;
-      padding: 24px 18px 124px;
+      max-width: 820px; margin: 0 auto;
+      padding: 10px 20px 124px;
     }
 
     .dock-wrap {
       position: fixed; left: 0; right: 0; bottom: 0;
       display: flex; justify-content: center; pointer-events: none; z-index: 50;
-      padding: 12px 12px max(10px, env(safe-area-inset-bottom));
-      background: linear-gradient(to top, var(--bg) 68%, transparent);
+      padding: 12px 14px max(12px, env(safe-area-inset-bottom));
+      background: linear-gradient(to top, var(--bg) 62%, transparent);
     }
     nav.dock {
       pointer-events: auto;
@@ -248,36 +258,40 @@
       background: var(--glass-strong);
       backdrop-filter: saturate(200%) blur(24px);
       -webkit-backdrop-filter: saturate(200%) blur(24px);
-      border: 1px solid var(--border-strong);
+      border: 1px solid var(--border);
       box-shadow: var(--shadow-float), var(--inner-highlight);
       max-width: 100%;
     }
     .dock-item {
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 3px; min-width: 70px; padding: 7px 14px; border-radius: var(--r-pill);
+      gap: 3px; min-width: 72px; padding: 8px 14px; border-radius: var(--r-pill);
       color: var(--text-muted); font-size: 11px; font-weight: 600;
       transition: background-color 0.18s, color 0.18s, transform 0.14s var(--ease-spring);
       white-space: nowrap;
     }
-    .dock-item:hover { color: var(--text); background: var(--surface-subtle); }
+    .dock-item:hover { color: var(--text); }
     .dock-item:active { transform: scale(0.94); }
-    .dock-item.active { background: var(--accent-soft); color: var(--accent); }
+    .dock-item.active {
+      background: var(--surface-subtle);
+      color: var(--text);
+      font-weight: 700;
+    }
 
     @media (max-width: 640px) {
-      .topbar-inner { height: 54px; padding: 0 14px; }
-      main.app-shell { padding: 18px 14px 112px; }
+      .topbar-inner { height: 60px; padding: 0 16px; }
+      main.app-shell { padding: 8px 16px 112px; }
       nav.dock {
-        width: 100%; max-width: 420px;
+        width: 100%; max-width: 400px;
         display: grid; grid-template-columns: repeat(5, 1fr);
         padding: 5px; gap: 2px;
       }
-      .dock-item { min-width: 0; padding: 7px 4px; font-size: 10px; }
+      .dock-item { min-width: 0; padding: 7px 4px; font-size: 10.5px; }
       .input, .select, .textarea { font-size: 16px; }
       input[type="date"].input, input[type="month"].input { max-width: 100%; min-width: 0; }
     }
 
     /* =====================================================================
-       TYPOGRAPHY, CARDS, BUTTONS, INPUTS
+       TYPOGRAPHY, CARDS, BUTTONS, INPUTS & REFERENCE COMPONENTS
        ===================================================================== */
     html.app-ready .view-enter { animation: viewIn 0.24s var(--ease-spring); }
     @keyframes viewIn {
@@ -285,21 +299,21 @@
       to   { opacity: 1; transform: translateY(0); }
     }
 
-    .page-head { margin-bottom: 20px; }
+    .page-head { margin-bottom: 18px; }
     .eyebrow {
-      font-size: 11px; font-weight: 650; text-transform: uppercase;
-      letter-spacing: 0.085em; color: var(--text-muted); margin-bottom: 4px;
+      font-size: 11px; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 4px;
     }
     h1.title {
-      margin: 0; font-size: clamp(26px, 4.4vw, 36px); font-weight: 700;
-      letter-spacing: -0.032em; line-height: 1.12;
+      margin: 0; font-size: clamp(24px, 4.2vw, 32px); font-weight: 700;
+      letter-spacing: -0.028em; line-height: 1.15;
     }
-    .subtitle { margin: 5px 0 0; font-size: 14px; color: var(--text-muted); }
-    .section { margin-top: 26px; }
+    .subtitle { margin: 4px 0 0; font-size: 13.5px; color: var(--text-muted); }
+    .section { margin-top: 24px; }
     .section-head {
       display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap;
     }
-    .section-title { margin: 0; font-size: 18.5px; font-weight: 650; letter-spacing: -0.022em; }
+    .section-title { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -0.02em; }
 
     .card {
       background: var(--surface); border: 1px solid var(--border);
@@ -309,13 +323,104 @@
     }
     .card-interactive {
       cursor: pointer;
-      transition: transform 0.2s var(--ease-spring), border-color 0.2s;
+      transition: transform 0.2s var(--ease-spring), box-shadow 0.2s;
     }
-    .card-interactive:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+    .card-interactive:hover { transform: translateY(-2px); }
     .card-interactive:active { transform: translateY(0) scale(0.99); }
     @media (max-width: 640px) {
-      .card { padding: 16px; border-radius: var(--r-md); }
+      .card { padding: 16px; border-radius: 20px; }
     }
+
+    /* Dark Featured Banner (matching "Go premium" card in reference) */
+    .hero-dark-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 16px 18px; border-radius: 22px;
+      background: linear-gradient(135deg, #101113 0%, #1d221c 56%, #121316 100%);
+      color: #ffffff;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+      cursor: pointer;
+      transition: transform 0.2s var(--ease-spring);
+    }
+    .hero-dark-banner:active { transform: scale(0.985); }
+    .hero-dark-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .hero-bolt {
+      width: 42px; height: 42px; border-radius: 14px;
+      background: rgba(255, 214, 10, 0.14);
+      color: #ffd60a;
+      display: grid; place-items: center; flex-shrink: 0;
+      box-shadow: 0 0 18px rgba(255, 214, 10, 0.18);
+    }
+    .hero-dark-title { font-size: 16px; font-weight: 650; letter-spacing: -0.015em; }
+    .hero-dark-sub { font-size: 12.5px; color: rgba(255, 255, 255, 0.65); margin-top: 1px; }
+    .hero-circle-cta {
+      width: 36px; height: 36px; border-radius: 50%;
+      background: #ffffff; color: #111113;
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+
+    /* 2-Column Bento (stays side-by-side on mobile like reference) */
+    .bento-2 {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;
+    }
+    .bento-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 22px; padding: 16px;
+      box-shadow: var(--shadow-card);
+      display: flex; flex-direction: column; justify-content: space-between;
+      min-height: 158px; cursor: pointer;
+      transition: transform 0.18s var(--ease-spring);
+    }
+    .bento-card:active { transform: scale(0.98); }
+    .bento-head {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 6px;
+    }
+    .bento-title { font-size: 14.5px; font-weight: 650; letter-spacing: -0.015em; line-height: 1.25; }
+    .bento-metric-row { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+    .bento-num { font-size: 15.5px; font-weight: 700; letter-spacing: -0.025em; white-space: nowrap; }
+    .bento-lbl { font-size: 11px; color: var(--text-muted); }
+
+    /* 5 Vertical Pillar Bars inside Left Bento Card */
+    .mini-bars {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; margin-top: 12px; align-items: end;
+    }
+    .mini-bar-col { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    .mini-bar-ico { color: var(--text-muted); display: grid; place-items: center; height: 14px; }
+    .mini-bar-ico.lit { color: var(--text); }
+    .mini-bar-pill {
+      width: 100%; height: 28px; border-radius: 6px;
+      background: var(--surface-subtle); overflow: hidden; display: flex; align-items: flex-end;
+    }
+    .mini-bar-fill {
+      width: 100%; background: var(--btn-solid-bg); border-radius: 6px;
+      transition: height 0.35s var(--ease-spring);
+    }
+
+    /* Wide Overall Progress Card (matching "30 Days Experiment / Overall Progress") */
+    .wide-progress-card {
+      margin-top: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 20px; border-radius: 24px;
+      background: var(--surface); border: 1px solid var(--border);
+      box-shadow: var(--shadow-card);
+    }
+    .wide-progress-copy { min-width: 0; flex: 1; }
+    .wide-progress-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; margin: 2px 0 4px; }
+    .wide-progress-desc { font-size: 12.5px; color: var(--text-muted); line-height: 1.45; margin-bottom: 14px; }
+    .ring-mini-wrap {
+      position: relative; width: 98px; height: 98px; display: grid; place-items: center; flex-shrink: 0;
+    }
+    .ring-mini-wrap svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+    .ring-mini-center { text-align: center; }
+
+    /* Activity List Row (matching "Past Activities" card in reference) */
+    .activity-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 13px 16px; border-radius: 20px;
+      background: var(--surface); border: 1px solid var(--border);
+      box-shadow: var(--shadow-card);
+      cursor: pointer;
+    }
+    .activity-row:active { transform: scale(0.99); }
 
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 7px;
@@ -327,8 +432,8 @@
     .btn:active:not(:disabled) { transform: scale(0.96); }
     .btn-sm { height: 34px; padding: 0 14px; font-size: 13px; }
     .btn-xs { height: 28px; padding: 0 11px; font-size: 12px; }
-    .btn-primary { background: var(--accent); color: var(--text-on-accent); box-shadow: var(--shadow-btn); }
-    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-primary { background: var(--btn-solid-bg); color: var(--btn-solid-fg); box-shadow: var(--shadow-btn); }
+    .btn-primary:hover:not(:disabled) { opacity: 0.9; }
     .btn-teal { background: var(--teal); color: #fff; }
     .btn-green { background: var(--green); color: #fff; }
     .btn-secondary { background: var(--surface-subtle); color: var(--text); }
@@ -695,6 +800,7 @@
       arrowUp: `<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>`,
       arrowDown: `<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>`,
       save: `<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>`,
+      bolt: `<svg class="ico" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M13 2L4.5 13.5h6.5l-1 8.5 9.5-12h-6.5l0-8z"/></svg>`,
     };
 
     /* =====================================================================
@@ -1048,19 +1154,28 @@
 
     function renderChrome() {
       const topLeft = document.getElementById('topbar-left');
+      const initial = (state.profile.name || 'B').trim().charAt(0).toUpperCase();
       if (currentRoute === 'settings') {
         topLeft.innerHTML = `<button class="back-btn" onclick="navigate('home')">${ICONS.back}<span>Back</span></button>`;
+      } else if (currentRoute === 'home') {
+        topLeft.innerHTML = `
+          <div class="profile-head" onclick="navigate('settings')">
+            <div class="avatar-circle">${esc(initial)}</div>
+            <div style="min-width:0">
+              <div class="welcome-sub">Welcome back</div>
+              <div class="welcome-name">${esc(state.profile.name)}</div>
+            </div>
+          </div>`;
       } else {
         const routeLabels = {
-          home: `${esc(state.profile.name)} OS`,
           notes: 'Notes',
           todo: 'To-Do',
           money: 'Money',
           focus: 'Focus Studio',
         };
         topLeft.innerHTML = `
-          <div class="brand" onclick="navigate('home')">
-            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${routeLabels[currentRoute] || esc(state.profile.name)}</span>
+          <div class="profile-head" onclick="navigate('home')">
+            <div class="welcome-name" style="font-size:18px">${routeLabels[currentRoute] || esc(state.profile.name)}</div>
           </div>`;
       }
 
@@ -1104,99 +1219,188 @@
       `).join('');
     }
 
+    function buildMoneySparklineSVG() {
+      const days = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = offsetDateISO(-i);
+        const spent = state.transactions
+          .filter(t => t.type === 'expense' && t.date === d)
+          .reduce((s, t) => s + Number(t.amount || 0), 0);
+        days.push(spent);
+      }
+      const maxVal = Math.max(...days, 1);
+      const peakIdx = days.indexOf(Math.max(...days));
+      const pts = days.map((v, i) => {
+        const x = 6 + (i * (128 / 6));
+        const y = 38 - ((v / maxVal) * 28);
+        return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+      });
+      const pathD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0]},${p[1]}`).join(' ');
+      const [px, py] = pts[peakIdx];
+      const peakLabel = days[peakIdx] > 0 ? formatMoney(days[peakIdx]) : formatMoney(0);
+      return `
+        <svg viewBox="0 0 140 46" style="width:100%;height:46px;overflow:visible;margin-top:8px">
+          <line x1="${px}" y1="${py}" x2="${px}" y2="44" stroke="var(--border-strong)" stroke-dasharray="2 2" stroke-width="1"/>
+          <path d="${pathD}" fill="none" stroke="var(--text-secondary)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="${px}" cy="${py}" r="3.2" fill="var(--text)"/>
+          <g transform="translate(${Math.min(Math.max(px, 24), 114)}, ${Math.max(py - 11, 8)})">
+            <rect x="-22" y="-9" width="44" height="16" rx="8" fill="var(--surface-subtle)"/>
+            <text x="0" y="2" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--text)">${esc(peakLabel)}</text>
+          </g>
+        </svg>`;
+    }
+
     /* =====================================================================
-       VIEW 1: HOME (MONEY & TO-DO FIRST, NOTES LOWER DOWN)
+       VIEW 1: HOME (MINIMALIST iOS WELLNESS-INSPIRED LAYOUT)
        ===================================================================== */
     function viewHome() {
       const m = getMonthStats(thisMonthISO());
       const td = getTodoStats(todayISO());
       const st = getStudioTotals();
+      const streak = getStudioStreak();
       const previewNotes = state.notes
         .slice()
         .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
         .slice(0, 2);
 
+      // Overall daily progress % across To-Do + Studio (40m daily goal)
+      const studioPct = Math.min(100, Math.round((st.totalMin / 40) * 100));
+      const overallPct = Math.round(((td.total ? td.pct : 0) + studioPct) / 2);
+      const ringR = 40;
+      const ringC = 2 * Math.PI * ringR;
+      const ringOff = ringC * (1 - overallPct / 100);
+
+      // 5 vertical bars for left Bento card
+      const barData = [
+        { ico: 'todo',     pct: td.total ? Math.max(18, td.pct) : 12, lit: td.done > 0 },
+        { ico: 'focus',    pct: st.focusMin ? Math.min(100, Math.max(25, st.focusMin * 2)) : 12, lit: st.focusMin > 0 },
+        { ico: 'meditate', pct: st.medMin ? Math.min(100, Math.max(25, st.medMin * 5)) : 12, lit: st.medMin > 0 },
+        { ico: 'wind',     pct: st.breathMin ? Math.min(100, Math.max(25, st.breathMin * 10)) : 12, lit: st.breathMin > 0 },
+        { ico: 'wallet',   pct: m.spentToday > 0 || m.earnedToday > 0 ? 78 : 12, lit: m.spentToday > 0 || m.earnedToday > 0 },
+      ];
+
+      // Merge recent Money + Focus/Meditation/Breath activities for "Recent Activity"
+      const activities = [
+        ...state.transactions.slice(0, 3).map(t => ({
+          route: 'money',
+          icon: t.type === 'income' ? 'arrowDown' : 'wallet',
+          tone: t.type === 'income' ? 'green' : 'accent',
+          title: t.title,
+          sub: `${formatDateShort(t.date)} · ${t.category}`,
+          right: `${t.type === 'income' ? '+' : '-'}${formatMoney(t.amount)}`,
+          rightColor: t.type === 'income' ? 'var(--green)' : 'var(--text)',
+        })),
+        ...state.studio.sessions.slice(0, 3).map(s => ({
+          route: 'focus',
+          icon: s.mode === 'meditation' ? 'meditate' : s.mode === 'breath' ? 'wind' : 'focus',
+          tone: s.mode === 'meditation' ? 'green' : s.mode === 'breath' ? 'teal' : 'indigo',
+          title: `${s.mode === 'focus' ? 'Focus' : s.mode === 'meditation' ? 'Meditation' : 'Deep Breath'} · ${s.label}`,
+          sub: `${formatDateShort(s.date)} · ${s.time}`,
+          right: `${s.minutes}m`,
+          rightColor: 'var(--text)',
+        })),
+      ].slice(0, 4);
+
       return `
         <div class="view-enter">
-          <div class="page-head">
-            <div class="eyebrow">${todayLabel()}</div>
-            <h1 class="title">${greeting()}, ${esc(state.profile.name)}.</h1>
-            <p class="subtitle">Daily tasks, monthly money, focus studio &amp; notes.</p>
-          </div>
-
-          <!-- 4 Core Summary Cards (Money, To-Do, Focus, Notes) -->
-          <section class="grid-4">
-            <div class="card card-interactive stack" style="gap:10px" onclick="navigate('money')">
-              <div class="row-between">
-                <div class="icon-tile green">${ICONS.wallet}</div>
-                <span class="muted">${ICONS.chevron}</span>
-              </div>
-              <div>
-                <div class="eyebrow" style="margin-bottom:2px">Money · Month</div>
-                <div style="font-size:21px;font-weight:700;letter-spacing:-0.03em" class="tabular">${formatMoney(m.spentMonth)}</div>
-                <div class="small muted tabular">Earned +${formatMoney(m.earnedMonth)}</div>
+          <!-- Dark Featured Quick-Action Banner (matching reference hero) -->
+          <section class="hero-dark-banner" onclick="navigate('todo');setTimeout(startVoiceTask,120)">
+            <div class="hero-dark-left">
+              <div class="hero-bolt">${ICONS.bolt}</div>
+              <div style="min-width:0">
+                <div class="hero-dark-title">Voice add task</div>
+                <div class="hero-dark-sub tabular">${td.done}/${td.total} tasks today · ${todayLabel().split(',')[0]}</div>
               </div>
             </div>
-
-            <div class="card card-interactive stack" style="gap:10px" onclick="navigate('todo')">
-              <div class="row-between">
-                <div class="icon-tile indigo">${ICONS.todo}</div>
-                <span class="muted">${ICONS.chevron}</span>
-              </div>
-              <div>
-                <div class="eyebrow" style="margin-bottom:2px">Today To-Do</div>
-                <div style="font-size:21px;font-weight:700;letter-spacing:-0.03em" class="tabular">${td.done}/${td.total}</div>
-                <div class="small muted">${td.pct}% completed</div>
-              </div>
-            </div>
-
-            <div class="card card-interactive stack" style="gap:10px" onclick="navigate('focus')">
-              <div class="row-between">
-                <div class="icon-tile teal">${ICONS.focus}</div>
-                <span class="muted">${ICONS.chevron}</span>
-              </div>
-              <div>
-                <div class="eyebrow" style="margin-bottom:2px">Focus Studio</div>
-                <div style="font-size:21px;font-weight:700;letter-spacing:-0.03em" class="tabular">${st.totalMin}m</div>
-                <div class="small muted tabular">${st.focusMin}m focus · ${st.medMin + st.breathMin}m calm</div>
-              </div>
-            </div>
-
-            <div class="card card-interactive stack" style="gap:10px" onclick="navigate('notes')">
-              <div class="row-between">
-                <div class="icon-tile amber">${ICONS.notes}</div>
-                <span class="muted">${ICONS.chevron}</span>
-              </div>
-              <div>
-                <div class="eyebrow" style="margin-bottom:2px">Notes</div>
-                <div style="font-size:21px;font-weight:700;letter-spacing:-0.03em" class="tabular">${state.notes.length}</div>
-                <div class="small muted">${state.notes.filter(n=>n.pinned).length} pinned</div>
-              </div>
-            </div>
+            <div class="hero-circle-cta">${ICONS.chevron}</div>
           </section>
 
-          <!-- Quick Actions -->
-          <section class="section">
-            <div class="eyebrow" style="margin-bottom:10px">Quick Actions</div>
-            <div class="pills">
-              <button class="btn btn-primary btn-sm" onclick="navigate('todo');setTimeout(startVoiceTask,120)">${ICONS.mic}<span>Voice add task</span></button>
-              <button class="btn btn-secondary btn-sm" onclick="openMoneyModal()">${ICONS.plus}<span>Add kharcha / income</span></button>
-              <button class="btn btn-secondary btn-sm" onclick="openStudioMode('focus')">${ICONS.focus}<span>Focus</span></button>
-              <button class="btn btn-secondary btn-sm" onclick="openStudioMode('meditation')">${ICONS.meditate}<span>Meditation</span></button>
-              <button class="btn btn-secondary btn-sm" onclick="openStudioMode('breath')">${ICONS.wind}<span>Deep breath</span></button>
-              <button class="btn btn-secondary btn-sm" onclick="createNewNote(true)">${ICONS.plus}<span>New note</span></button>
+          <!-- Overview Section (2-Column Bento + Wide Overall Progress Card) -->
+          <section class="section" style="margin-top:20px">
+            <div class="section-head">
+              <h2 class="section-title">Overview</h2>
+              <span class="small muted tabular">${streak > 0 ? `${streak}D streak` : todayLabel()}</span>
+            </div>
+
+            <div class="bento-2">
+              <!-- Left Bento: Daily Journey / Tasks -->
+              <div class="bento-card" onclick="navigate('todo')">
+                <div class="bento-head">
+                  <div class="bento-title">Today's<br/>daily rhythm</div>
+                  <span class="muted">${ICONS.chevron}</span>
+                </div>
+                <div class="bento-metric-row">
+                  <div>
+                    <div class="bento-num tabular">${td.done}/${td.total}</div>
+                    <div class="bento-lbl">Tasks</div>
+                  </div>
+                  <div>
+                    <div class="bento-num tabular">${st.totalMin}m</div>
+                    <div class="bento-lbl">Mind</div>
+                  </div>
+                </div>
+                <div class="mini-bars">
+                  ${barData.map(b => `
+                    <div class="mini-bar-col">
+                      <span class="mini-bar-ico ${b.lit ? 'lit' : ''}">${ICONS[b.ico].replace('class="ico"','class="ico ico-sm"')}</span>
+                      <div class="mini-bar-pill"><div class="mini-bar-fill" style="height:${b.pct}%"></div></div>
+                    </div>`).join('')}
+                </div>
+              </div>
+
+              <!-- Right Bento: Money + 7-Day Sparkline -->
+              <div class="bento-card" onclick="navigate('money')">
+                <div class="bento-head">
+                  <div class="bento-title">Money</div>
+                  <span class="muted">${ICONS.chevron}</span>
+                </div>
+                <div class="bento-metric-row">
+                  <div>
+                    <div class="bento-num tabular">${formatMoney(m.spentMonth)}</div>
+                    <div class="bento-lbl">Spent</div>
+                  </div>
+                  <div>
+                    <div class="bento-num tabular" style="color:var(--green)">+${formatMoney(m.earnedMonth)}</div>
+                    <div class="bento-lbl">Earned</div>
+                  </div>
+                </div>
+                ${buildMoneySparklineSVG()}
+              </div>
+            </div>
+
+            <!-- Wide Overall Progress Card (matching "30 Days Experiment / Overall Progress") -->
+            <div class="wide-progress-card">
+              <div class="wide-progress-copy">
+                <div class="eyebrow" style="margin-bottom:2px">Focus · Meditation · Breath</div>
+                <div class="wide-progress-title">Overall Progress</div>
+                <div class="wide-progress-desc tabular">${st.focusMin}m focus · ${st.medMin}m meditation · ${st.breathMin}m breath today</div>
+                <div class="row-gap" style="gap:8px">
+                  <button class="btn btn-primary btn-sm" onclick="openStudioMode('focus')">Start now</button>
+                  <button class="btn btn-secondary btn-sm" onclick="openMoneyModal()">+ Kharcha</button>
+                </div>
+              </div>
+              <div class="ring-mini-wrap" onclick="navigate('focus')" style="cursor:pointer">
+                <svg viewBox="0 0 98 98">
+                  <circle cx="49" cy="49" r="${ringR}" fill="none" stroke="var(--surface-subtle)" stroke-width="6.5"></circle>
+                  <circle cx="49" cy="49" r="${ringR}" fill="none" stroke="var(--text)" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="${ringC}" stroke-dashoffset="${ringOff}"></circle>
+                </svg>
+                <div class="ring-mini-center">
+                  <div style="font-size:16px;font-weight:700" class="tabular">${overallPct}%</div>
+                  <div style="font-size:10px;color:var(--text-muted);font-weight:600">Today</div>
+                </div>
+              </div>
             </div>
           </section>
 
           <!-- Today's Tasks Preview -->
           <section class="section">
             <div class="section-head">
-              <h2 class="section-title">Today's tasks</h2>
+              <h2 class="section-title">Today's Tasks</h2>
               <button class="btn btn-ghost btn-xs" onclick="navigate('todo')">Open To-Do →</button>
             </div>
             ${td.list.length === 0
-              ? `<div class="card empty">No tasks for today. Tap "Voice add task" or open To-Do.</div>`
-              : `<div class="card stack-sm">${td.list.slice(0, 4).map(t => `
+              ? `<div class="card empty">No tasks for today. Tap "Voice add task" above.</div>`
+              : `<div class="card stack-sm">${td.list.slice(0, 3).map(t => `
                   <div class="todo-row">
                     <div class="todo-left" onclick="toggleTodo('${t.id}')">
                       <div class="check-box ${t.done?'done':''}">${ICONS.check}</div>
@@ -1206,33 +1410,51 @@
                   </div>`).join('')}</div>`}
           </section>
 
-          <!-- Recent Money Log -->
+          <!-- Recent Activities (Money + Sessions combined cleanly like "Past Activities") -->
           <section class="section">
             <div class="section-head">
-              <h2 class="section-title">Recent money log</h2>
-              <button class="btn btn-ghost btn-xs" onclick="navigate('money')">Open Money →</button>
+              <div>
+                <h2 class="section-title">Recent Activity</h2>
+                <div class="small muted">${activities.length} recent · Money &amp; Focus</div>
+              </div>
+              <button class="btn btn-ghost btn-xs" onclick="navigate('money')">View all →</button>
             </div>
-            ${state.transactions.length === 0
-              ? `<div class="card empty">No kharcha or income logged yet.</div>`
-              : `<div class="stack-sm">${state.transactions.slice(0, 4).map(renderTxRow).join('')}</div>`}
+            ${activities.length === 0
+              ? `<div class="card empty">Log an expense or complete a Focus / Meditation session to see it here.</div>`
+              : `<div class="stack-sm">${activities.map(a => `
+                  <div class="activity-row" onclick="navigate('${a.route}')">
+                    <div class="row-gap" style="gap:12px;min-width:0;flex:1;flex-wrap:nowrap">
+                      <div class="icon-tile ${a.tone}" style="width:38px;height:38px;border-radius:12px">${ICONS[a.icon]}</div>
+                      <div style="min-width:0">
+                        <div style="font-size:14.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.title)}</div>
+                        <div class="small muted tabular">${esc(a.sub)}</div>
+                      </div>
+                    </div>
+                    <div class="row-gap" style="gap:6px;flex-shrink:0">
+                      <span class="tabular" style="font-size:14px;font-weight:700;color:${a.rightColor}">${esc(a.right)}</span>
+                      <span class="muted">${ICONS.chevron}</span>
+                    </div>
+                  </div>`).join('')}</div>`}
           </section>
 
-          <!-- Notes placed lower on Home page as requested -->
+          <!-- Notes placed lower on Home page -->
           <section class="section">
             <div class="section-head">
               <h2 class="section-title">Notes</h2>
               <button class="btn btn-ghost btn-xs" onclick="navigate('notes')">Open Notes →</button>
             </div>
             ${previewNotes.length === 0
-              ? `<div class="card empty">No notes yet. Tap "New note" to write.</div>`
-              : `<div class="grid-2">${previewNotes.map(n => `
-                  <div class="card card-interactive" onclick="openNote('${n.id}')">
-                    <div class="row-between" style="margin-bottom:6px">
-                      <span class="badge badge-amber">${esc(n.folder || 'Personal')}</span>
-                      <span class="small muted tabular">${esc(formatDateShort(n.date || todayISO()))}${n.updatedAt ? ' · ' + esc(n.updatedAt) : ''}</span>
+              ? `<div class="card empty">No notes yet.</div>`
+              : `<div class="stack-sm">${previewNotes.map(n => `
+                  <div class="activity-row" onclick="openNote('${n.id}')">
+                    <div class="row-gap" style="gap:12px;min-width:0;flex:1;flex-wrap:nowrap">
+                      <div class="icon-tile amber" style="width:38px;height:38px;border-radius:12px">${ICONS.notes}</div>
+                      <div style="min-width:0">
+                        <div style="font-size:14.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n.pinned ? '★ ' : ''}${esc(n.title || 'Untitled note')}</div>
+                        <div class="small muted tabular">${esc(formatDateShort(n.date || todayISO()))}${n.updatedAt ? ' · ' + esc(n.updatedAt) : ''} · ${esc(n.folder || 'Personal')}</div>
+                      </div>
                     </div>
-                    <div style="font-size:15.5px;font-weight:650">${esc(n.title || 'Untitled note')}</div>
-                    <div class="small muted" style="margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(n.body || 'Empty note')}</div>
+                    <span class="muted">${ICONS.chevron}</span>
                   </div>`).join('')}</div>`}
           </section>
         </div>
@@ -2019,7 +2241,7 @@
               ${deferredInstallPrompt
                 ? `<button class="btn btn-primary btn-sm" onclick="triggerInstallApp()">${ICONS.download}<span>Install App</span></button>`
                 : `<button class="btn btn-secondary btn-sm" onclick="showInstallHelp()">${ICONS.download}<span>Add to Home Screen</span></button>`}
-              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS-v1.6.apk" download="BhaveshOS-v1.6.apk">${ICONS.download}<span>Download Android APK</span></a>
+              <a class="btn btn-secondary btn-sm" style="text-decoration:none" href="downloads/BhaveshOS-v1.7.apk" download="BhaveshOS-v1.7.apk">${ICONS.download}<span>Download Android APK</span></a>
             </div>
           </section>` : ''}
 
